@@ -1,0 +1,168 @@
+import 'package:flutter/foundation.dart';
+import 'package:speech_to_text/speech_to_text.dart' as stt;
+
+/// 语音交互核心逻辑
+///
+/// 新增：[preferredLocale] 支持外部传入语言设置（来自 AppSettings.voiceLocale）
+/// 识别策略：preferredLocale > 设备中文 locale > 第一个可用 locale
+class VoiceService extends ChangeNotifier {
+  VoiceService({this.preferredLocale}) {
+    _speech = stt.SpeechToText();
+  }
+
+  /// 来自 AppSettings.voiceLocale，null 时自动检测
+  final String? preferredLocale;
+
+  // ===== 插件实例 =====
+  late final stt.SpeechToText _speech;
+
+  // ===== 对外状态 =====
+  bool _isAvailable = false;
+  bool _isListening = false;
+  bool _isInitializing = false;
+  String _currentText = '';
+  String _errorMessage = '';
+  final List<String> _userMessages = <String>[];
+  int _celebrationNonce = 0;
+
+  bool get isAvailable => _isAvailable;
+  bool get isListening => _isListening;
+  bool get isInitializing => _isInitializing;
+  String get currentText => _currentText;
+  String get errorMessage => _errorMessage;
+  List<String> get userMessages => List.unmodifiable(_userMessages);
+  int get celebrationNonce => _celebrationNonce;
+
+  // ===== 生命周期：初始化 =====
+  Future<void> init() async {
+    if (_isInitializing || _isAvailable) return;
+
+    _isInitializing = true;
+    _errorMessage = '';
+    notifyListeners();
+
+    try {
+      _isAvailable = await _speech.initialize(
+        onStatus: _handleStatus,
+        onError: _handleError,
+      );
+    } catch (e) {
+      _isAvailable = false;
+      _errorMessage = '初始化语音失败，请稍后再试';
+      if (kDebugMode) print('Speech init error: $e');
+    } finally {
+      _isInitializing = false;
+      notifyListeners();
+    }
+  }
+
+  // ===== 核心交互 =====
+  Future<void> startListening() async {
+    if (!_isAvailable || _isListening) return;
+
+    _currentText = '';
+    _errorMessage = '';
+    notifyListeners();
+
+    try {
+      final locale = await _resolveLocale();
+      await _speech.listen(
+        onResult: (result) {
+          _currentText = result.recognizedWords;
+          notifyListeners();
+        },
+        listenMode: stt.ListenMode.deviceDefault,
+        partialResults: true,
+        cancelOnError: true,
+        localeId: locale,
+      );
+      _isListening = true;
+      notifyListeners();
+    } catch (e) {
+      _errorMessage = '开始聆听时出错了';
+      if (kDebugMode) print('Speech listen error: $e');
+      notifyListeners();
+    }
+  }
+
+  Future<void> stopListening() async {
+    if (!_isListening) return;
+    await _speech.stop();
+    _isListening = false;
+    _finalizeCurrentText();
+    notifyListeners();
+  }
+
+  Future<void> cancelListening() async {
+    if (!_isListening) return;
+    await _speech.cancel();
+    _isListening = false;
+    _currentText = '';
+    notifyListeners();
+  }
+
+  // ===== 消息固化 =====
+  void _finalizeCurrentText() {
+    final text = _currentText.trim();
+    _currentText = '';
+    if (text.length < 2) return;
+    _userMessages.add(text);
+    _celebrationNonce++;
+  }
+
+  // ===== locale 解析策略 =====
+  /// 优先级：用户设置 > 设备中文 locale > 第一个可用
+  Future<String?> _resolveLocale() async {
+    try {
+      final locales = await _speech.locales();
+      if (locales.isEmpty) return null;
+
+      // 1. 用户手动设置的 locale
+      if (preferredLocale != null && preferredLocale!.isNotEmpty) {
+        final match = locales.where(
+          (l) => l.localeId.toLowerCase() ==
+              preferredLocale!.toLowerCase(),
+        );
+        if (match.isNotEmpty) return match.first.localeId;
+      }
+
+      // 2. 优先找中文
+      final zh = locales.where(
+        (l) => l.localeId.toLowerCase().startsWith('zh'),
+      );
+      if (zh.isNotEmpty) return zh.first.localeId;
+
+      // 3. 回退到第一个
+      return locales.first.localeId;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  // ===== 插件回调 =====
+  void _handleStatus(String status) {
+    if (status == 'listening') {
+      _isListening = true;
+      notifyListeners();
+    } else if (status == 'notListening') {
+      _isListening = false;
+      notifyListeners();
+    }
+  }
+
+  void _handleError(dynamic error) {
+    _errorMessage = _mapErrorToWarmMessage((error is String) ? error : (error?.errorMsg ?? ""));
+    _isListening = false;
+    notifyListeners();
+  }
+
+  String _mapErrorToWarmMessage(String raw) {
+    final s = raw.toLowerCase();
+    if (s.contains('permission')) return '我想用一下麦克风～你可以去设置里把权限打开吗？';
+    if (s.contains('network')) return '网络有点不稳，我们先深呼吸一下再试～';
+    if (s.contains('error_speech_timeout') || s.contains('timeout')) return '我刚刚没听清～再说一遍也可以的';
+    if (s.contains('busy')) return '麦克风好像在忙～我们等一下再来';
+    if (raw.trim().isEmpty) return '刚刚有点小插曲，我们再试一次？';
+    return '我这边有点卡住了：$raw';
+  }
+}

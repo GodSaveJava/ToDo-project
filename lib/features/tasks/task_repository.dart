@@ -1,0 +1,54 @@
+import '../../core/storage/local_storage.dart';
+import 'models/task.dart';
+
+/// 任务持久化仓库
+///
+/// - 存储 key：`task_items`
+/// - 同时保存 pending 和 done 任务（done list 是产品核心价值之一）
+/// - 自动清理超过 [_maxDoneDays] 天的已完成任务，防止无限增长
+class TaskRepository {
+  TaskRepository(this._storage);
+
+  final LocalStorage _storage;
+
+  static const _kKey = 'task_items';
+
+  /// 已完成任务保留天数（30 天内的 done list 可供回顾）
+  static const _maxDoneDays = 30;
+
+  /// 从本地读取任务列表
+  List<TaskItem> loadTasks() {
+    final list = _storage.readList(_kKey);
+    final tasks = <TaskItem>[];
+    for (final json in list) {
+      try {
+        tasks.add(TaskItem.fromJson(json));
+      } catch (_) {
+        // 跳过损坏的数据，不崩溃
+      }
+    }
+    return _pruneOldDone(tasks);
+  }
+
+  /// 保存任务列表
+  Future<void> saveTasks(List<TaskItem> tasks) async {
+    final pruned = _pruneOldDone(tasks);
+    await _storage.writeList(_kKey, pruned.map((t) => t.toJson()).toList());
+  }
+
+  /// 清空所有任务
+  Future<void> clearTasks() async {
+    await _storage.remove(_kKey);
+  }
+
+  /// 移除超过保留期的已完成任务
+  List<TaskItem> _pruneOldDone(List<TaskItem> tasks) {
+    final cutoff = DateTime.now().subtract(const Duration(days: _maxDoneDays));
+    return tasks.where((t) {
+      if (!t.isDone) return true;
+      final doneAt = t.doneAt;
+      if (doneAt == null) return false;
+      return doneAt.isAfter(cutoff);
+    }).toList();
+  }
+}
