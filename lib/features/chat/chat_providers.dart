@@ -12,11 +12,12 @@ final chatRepositoryProvider = Provider<ChatRepository>((ref) {
 });
 
 final chatControllerProvider = ChangeNotifierProvider<ChatController>((ref) {
-  final ai = ref.watch(aiServiceProvider);
-  final taskCtrl = ref.watch(taskControllerProvider);
-  final extractor = ref.watch(taskExtractionEngineProvider);
-  final repo = ref.watch(chatRepositoryProvider);
-  final settings = ref.watch(settingsControllerProvider);
+  // 这里使用 read，避免 task/settings 变化导致 ChatController 重建并丢失消息。
+  final ai = ref.read(aiServiceProvider);
+  final taskCtrl = ref.read(taskControllerProvider);
+  final extractor = ref.read(taskExtractionEngineProvider);
+  final repo = ref.read(chatRepositoryProvider);
+  final settings = ref.read(settingsControllerProvider);
 
   final controller = ChatController(
     aiService: ai,
