@@ -19,18 +19,18 @@ import (
 
 type Service struct {
 	cfg       config.Config
-	users     *UserRepo
+	users     UserStore
 	tokens    *TokenRepo
-	redis     store.Redis
+	kv        store.KV
 	smsSender sms.Sender
 }
 
-func NewService(cfg config.Config, users *UserRepo, tokens *TokenRepo, redis store.Redis, sender sms.Sender) *Service {
+func NewService(cfg config.Config, users UserStore, tokens *TokenRepo, kv store.KV, sender sms.Sender) *Service {
 	return &Service{
 		cfg:       cfg,
 		users:     users,
 		tokens:    tokens,
-		redis:     redis,
+		kv:        kv,
 		smsSender: sender,
 	}
 }
@@ -43,7 +43,7 @@ func (s *Service) SendSms(ctx context.Context, phone string, ip string) (SendSms
 
 	// IP 限流（窗口计数）
 	ipKey := fmt.Sprintf("sms:ip:%s", ip)
-	ipCount, err := s.redis.Incr(ctx, ipKey, time.Duration(s.cfg.SmsIPWindowSeconds)*time.Second)
+	ipCount, err := s.kv.Incr(ctx, ipKey, time.Duration(s.cfg.SmsIPWindowSeconds)*time.Second)
 	if err != nil {
 		return SendSmsResponse{}, errors.New("系统繁忙，请稍后再试")
 	}
@@ -53,7 +53,7 @@ func (s *Service) SendSms(ctx context.Context, phone string, ip string) (SendSms
 
 	// 号码冷却
 	coolKey := fmt.Sprintf("sms:cooldown:%s", p)
-	exists, err := s.redis.Exists(ctx, coolKey)
+	exists, err := s.kv.Exists(ctx, coolKey)
 	if err != nil {
 		return SendSmsResponse{}, errors.New("系统繁忙，请稍后再试")
 	}
@@ -68,10 +68,10 @@ func (s *Service) SendSms(ctx context.Context, phone string, ip string) (SendSms
 	code := randomDigits(6)
 	codeKey := fmt.Sprintf("sms:code:%s", p)
 
-	if err := s.redis.Set(ctx, codeKey, code, time.Duration(s.cfg.SmsCodeTTLSeconds)*time.Second); err != nil {
+	if err := s.kv.Set(ctx, codeKey, code, time.Duration(s.cfg.SmsCodeTTLSeconds)*time.Second); err != nil {
 		return SendSmsResponse{}, errors.New("系统繁忙，请稍后再试")
 	}
-	_ = s.redis.Set(ctx, coolKey, "1", time.Duration(s.cfg.SmsCooldownSeconds)*time.Second)
+	_ = s.kv.Set(ctx, coolKey, "1", time.Duration(s.cfg.SmsCooldownSeconds)*time.Second)
 
 	if err := s.smsSender.SendCode(ctx, p, code); err != nil {
 		return SendSmsResponse{}, errors.New("短信发送失败，请稍后再试")
@@ -95,14 +95,14 @@ func (s *Service) VerifySms(ctx context.Context, phone string, code string) (Ver
 	}
 
 	codeKey := fmt.Sprintf("sms:code:%s", p)
-	expected, err := s.redis.Get(ctx, codeKey)
+	expected, err := s.kv.Get(ctx, codeKey)
 	if err != nil || strings.TrimSpace(expected) == "" {
 		return VerifySmsResponse{}, errors.New("验证码错误或已过期")
 	}
 	if strings.TrimSpace(expected) != c {
 		return VerifySmsResponse{}, errors.New("验证码错误或已过期")
 	}
-	_ = s.redis.Del(ctx, codeKey)
+	_ = s.kv.Del(ctx, codeKey)
 
 	userID, err := s.users.UpsertByPhone(ctx, p)
 	if err != nil {

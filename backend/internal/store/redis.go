@@ -50,3 +50,4 @@ func (r Redis) Exists(ctx context.Context, key string) (bool, error) {
 	return n > 0, err
 }
 
+var _ KV = (*Redis)(nil)

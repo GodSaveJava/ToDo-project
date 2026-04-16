@@ -2,6 +2,16 @@
 
 提供短信验证码登录 + refresh token，会配合 Flutter 客户端的 `AUTH_BASE_URL` 使用。
 
+## 不安装 Docker（内存模式，推荐先联调）
+1) 安装 Go（建议 1.22+），并确保 `go version` 可用
+2) 复制环境变量：
+   - `cp .env.example .env`
+   - 保持 `STORAGE_MODE=memory`（默认就是）
+3) 启动服务：
+   - `go run ./cmd/server`
+
+默认 `SMS_MODE=mock`：不会发真实短信，会把验证码打印到日志（便于联调）。
+
 ## 本地启动（推荐 Docker）
 1) 复制环境变量：
    - `cp .env.example .env`
@@ -20,4 +30,3 @@
 要发真实短信（腾讯云短信）：
 - 设置 `SMS_MODE=tencent`
 - 配置 `.env` 中的腾讯云参数（见 `.env.example`）
-

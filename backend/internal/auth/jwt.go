@@ -21,7 +21,6 @@ func (r *TokenRepo) NewAccessToken(userID uint64, ttl time.Duration) (string, ti
 		UserID: userID,
 	}
 	t := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
-	s, err := t.SignedString([]byte(r.hashSalt))
+	s, err := t.SignedString([]byte(r.secret))
 	return s, expiresAt, err
 }
-

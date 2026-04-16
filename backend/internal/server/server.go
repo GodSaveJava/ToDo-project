@@ -11,6 +11,7 @@ import (
 	"chatflow-backend/internal/store"
 
 	"github.com/gin-gonic/gin"
+	_ "github.com/go-sql-driver/mysql"
 )
 
 type Server struct {
@@ -19,18 +20,30 @@ type Server struct {
 }
 
 func New(cfg config.Config) (*Server, error) {
-	db, err := sql.Open("mysql", cfg.MySQLDSN)
-	if err != nil {
-		return nil, err
-	}
-	if err := db.Ping(); err != nil {
-		return nil, err
+	var (
+		kv          store.KV
+		userStore   auth.UserStore
+		refreshStore auth.RefreshTokenStore
+	)
+
+	if cfg.StorageMode == "mysql" {
+		db, err := sql.Open("mysql", cfg.MySQLDSN)
+		if err != nil {
+			return nil, err
+		}
+		if err := db.Ping(); err != nil {
+			return nil, err
+		}
+		kv = store.NewRedis(cfg)
+		userStore = auth.NewMySQLUserStore(db)
+		refreshStore = auth.NewMySQLRefreshTokenStore(db)
+	} else {
+		kv = store.NewMemory()
+		userStore = auth.NewMemoryUserStore()
+		refreshStore = auth.NewMemoryRefreshTokenStore()
 	}
 
-	redis := store.NewRedis(cfg)
-
-	userRepo := auth.NewUserRepo(db)
-	tokenRepo := auth.NewTokenRepo(db, cfg.JWTSecret)
+	tokenRepo := auth.NewTokenRepo(cfg.JWTSecret, refreshStore)
 
 	var smsSender sms.Sender
 	switch cfg.SmsMode {
@@ -40,7 +53,7 @@ func New(cfg config.Config) (*Server, error) {
 		smsSender = sms.NewMockSender()
 	}
 
-	authSvc := auth.NewService(cfg, userRepo, tokenRepo, redis, smsSender)
+	authSvc := auth.NewService(cfg, userStore, tokenRepo, kv, smsSender)
 	authHandler := auth.NewHandler(authSvc)
 
 	r := gin.New()
@@ -72,4 +85,3 @@ func (s *Server) Run() error {
 	addr := fmt.Sprintf(":%d", s.cfg.Port)
 	return s.r.Run(addr)
 }
-

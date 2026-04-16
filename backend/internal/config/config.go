@@ -12,6 +12,8 @@ import (
 type Config struct {
 	Port int
 
+	StorageMode string
+
 	MySQLDSN string
 
 	RedisAddr     string
@@ -39,6 +41,7 @@ func Load() (Config, error) {
 
 	cfg := Config{
 		Port:                 getInt("PORT", 8080),
+		StorageMode:          strings.ToLower(strings.TrimSpace(getString("STORAGE_MODE", ""))),
 		MySQLDSN:              os.Getenv("MYSQL_DSN"),
 		RedisAddr:             os.Getenv("REDIS_ADDR"),
 		RedisPassword:         os.Getenv("REDIS_PASSWORD"),
@@ -58,14 +61,28 @@ func Load() (Config, error) {
 		TencentSmsTemplateID:  strings.TrimSpace(os.Getenv("TENCENT_SMS_TEMPLATE_ID")),
 	}
 
-	if cfg.MySQLDSN == "" {
-		return Config{}, errors.New("MYSQL_DSN is required")
-	}
-	if cfg.RedisAddr == "" {
-		return Config{}, errors.New("REDIS_ADDR is required")
-	}
 	if cfg.JWTSecret == "" {
 		return Config{}, errors.New("JWT_SECRET is required")
+	}
+
+	if cfg.StorageMode == "" {
+		if strings.TrimSpace(cfg.MySQLDSN) == "" {
+			cfg.StorageMode = "memory"
+		} else {
+			cfg.StorageMode = "mysql"
+		}
+	}
+	if cfg.StorageMode != "memory" && cfg.StorageMode != "mysql" {
+		return Config{}, errors.New("STORAGE_MODE must be memory or mysql")
+	}
+
+	if cfg.StorageMode == "mysql" {
+		if strings.TrimSpace(cfg.MySQLDSN) == "" {
+			return Config{}, errors.New("MYSQL_DSN is required when STORAGE_MODE=mysql")
+		}
+		if strings.TrimSpace(cfg.RedisAddr) == "" {
+			return Config{}, errors.New("REDIS_ADDR is required when STORAGE_MODE=mysql")
+		}
 	}
 
 	if cfg.SmsMode != "mock" && cfg.SmsMode != "tencent" {
@@ -103,4 +120,3 @@ func getInt(key string, fallback int) int {
 	}
 	return n
 }
-
