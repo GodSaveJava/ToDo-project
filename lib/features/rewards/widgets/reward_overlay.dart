@@ -153,10 +153,10 @@ class _EncouragementBubble extends StatelessWidget {
           end: Alignment.bottomRight,
           colors: [Color(0xFF1A2040), Color(0xFF221535)],
         ),
-        border: Border.all(color: borderColor.withOpacity(0.55), width: 1.5),
+        border: Border.all(color: borderColor.withAlpha(140), width: 1.5),
         boxShadow: [
           BoxShadow(
-            color: borderColor.withOpacity(0.18),
+            color: borderColor.withAlpha(46),
             blurRadius: 20,
             spreadRadius: 2,
           ),

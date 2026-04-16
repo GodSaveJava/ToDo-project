@@ -92,7 +92,7 @@ class _MainShellState extends State<_MainShell> {
       ),
       bottomNavigationBar: NavigationBar(
         backgroundColor: AppTokens.bg1,
-        indicatorColor: AppTokens.accentIndigo.withOpacity(0.3),
+        indicatorColor: AppTokens.accentIndigo.withAlpha(77),
         selectedIndex: _index,
         onDestinationSelected: (i) => setState(() => _index = i),
         destinations: const [

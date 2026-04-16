@@ -45,7 +45,7 @@ class DirectAiService implements AiService {
     };
 
     final json = await http.postJson(
-      '/v1beta/models/' + (request.model ?? _model) + ':generateContent',
+      '/v1beta/models/${request.model ?? _model}:generateContent',
       body: body,
       queryParameters: <String, dynamic>{'key': EnvConfig.llmApiKey},
     );
@@ -61,8 +61,4 @@ class DirectAiService implements AiService {
 
     return AiChatReply(text: text.trim());
   }
-}
-
-extension<T> on List<T> {
-  T? get firstOrNull => isEmpty ? null : first;
 }

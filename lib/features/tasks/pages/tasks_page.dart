@@ -62,7 +62,7 @@ class TasksPage extends ConsumerWidget {
           style: const TextStyle(color: Colors.white),
           decoration: InputDecoration(
             hintText: '任务名称',
-            hintStyle: TextStyle(color: Colors.white.withOpacity(0.4)),
+            hintStyle: TextStyle(color: Colors.white.withAlpha(102)),
             enabledBorder: const UnderlineInputBorder(borderSide: BorderSide(color: AppTokens.accentIndigo)),
             focusedBorder: const UnderlineInputBorder(borderSide: BorderSide(color: AppTokens.accentBlue)),
           ),

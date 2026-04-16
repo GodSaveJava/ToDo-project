@@ -24,17 +24,14 @@ class SettingsPage extends ConsumerWidget {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          _SectionTitle('账号'),
+          const _SectionTitle('账号'),
           _Card(
             child: ListTile(
-              title: Text(
-                ctrl.settings.voiceLocale.isNotEmpty ? '已登录' : '已登录',
-                style: const TextStyle(color: Colors.white),
-              ),
+              title: const Text('已登录', style: TextStyle(color: Colors.white)),
               subtitle: Text(
                 ref.watch(authControllerProvider).session?.phone ?? '手机号已隐藏',
                 style: TextStyle(
-                  color: Colors.white.withOpacity(0.5),
+                  color: Colors.white.withAlpha(128),
                   fontSize: 12,
                 ),
               ),
@@ -49,25 +46,36 @@ class SettingsPage extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: 16),
-          _SectionTitle('AI 语气'),
+          const _SectionTitle('AI 语气'),
           _Card(
-            child: Column(
-              children: AiTone.values.map((tone) {
-                final labels = {AiTone.warm: '温暖陪伴', AiTone.humorous: '幽默逗趣', AiTone.calm: '平静理性'};
-                return RadioListTile<AiTone>(
-                  value: tone,
-                  groupValue: settings.tone,
-                  title: Text(labels[tone] ?? tone.name, style: const TextStyle(color: Colors.white)),
-                  activeColor: AppTokens.accentBlue,
-                  onChanged: (v) {
-                    if (v != null) ref.read(settingsControllerProvider).setTone(v);
-                  },
-                );
-              }).toList(),
+            child: RadioGroup<AiTone>(
+              groupValue: settings.tone,
+              onChanged: (v) {
+                if (v != null) {
+                  ref.read(settingsControllerProvider).setTone(v);
+                }
+              },
+              child: Column(
+                children: AiTone.values.map((tone) {
+                  final labels = {
+                    AiTone.warm: '温暖陪伴',
+                    AiTone.humorous: '幽默逗趣',
+                    AiTone.calm: '平静理性',
+                  };
+                  return RadioListTile<AiTone>(
+                    value: tone,
+                    title: Text(
+                      labels[tone] ?? tone.name,
+                      style: const TextStyle(color: Colors.white),
+                    ),
+                    activeColor: AppTokens.accentBlue,
+                  );
+                }).toList(),
+              ),
             ),
           ),
           const SizedBox(height: 16),
-          _SectionTitle('语音'),
+          const _SectionTitle('语音'),
           _Card(
             child: Column(
               children: [
@@ -76,7 +84,7 @@ class SettingsPage extends ConsumerWidget {
                   subtitle: Text(
                     _localeLabel(settings.voiceLocale),
                     style: TextStyle(
-                      color: Colors.white.withOpacity(0.5),
+                      color: Colors.white.withAlpha(128),
                       fontSize: 12,
                     ),
                   ),
@@ -100,11 +108,11 @@ class SettingsPage extends ConsumerWidget {
                   subtitle: Text(
                     '开发中：后续接入 TTS',
                     style: TextStyle(
-                      color: Colors.white.withOpacity(0.5),
+                      color: Colors.white.withAlpha(128),
                       fontSize: 12,
                     ),
                   ),
-                  activeColor: AppTokens.accentBlue,
+                  activeThumbColor: AppTokens.accentBlue,
                   onChanged: (v) =>
                       ref.read(settingsControllerProvider).setEnableTts(v),
                 ),
@@ -112,7 +120,7 @@ class SettingsPage extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: 16),
-          _SectionTitle('动效强度'),
+          const _SectionTitle('动效强度'),
           _Card(
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),

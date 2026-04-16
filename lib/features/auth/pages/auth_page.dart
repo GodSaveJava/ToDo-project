@@ -128,7 +128,7 @@ class _AuthPageState extends ConsumerState<AuthPage> {
                               decoration: BoxDecoration(
                                 color: AppTokens.bg2,
                                 borderRadius: BorderRadius.circular(12),
-                                border: Border.all(color: Colors.white.withOpacity(0.06)),
+                                border: Border.all(color: Colors.white.withAlpha(15)),
                               ),
                               child: const Text('+86', style: TextStyle(color: Colors.white)),
                             ),
@@ -140,7 +140,7 @@ class _AuthPageState extends ConsumerState<AuthPage> {
                                 style: const TextStyle(color: Colors.white),
                                 decoration: InputDecoration(
                                   hintText: '请输入中国大陆手机号',
-                                  hintStyle: TextStyle(color: Colors.white.withOpacity(0.35)),
+                                  hintStyle: TextStyle(color: Colors.white.withAlpha(89)),
                                   filled: true,
                                   fillColor: AppTokens.bg2,
                                   border: OutlineInputBorder(
@@ -173,7 +173,7 @@ class _AuthPageState extends ConsumerState<AuthPage> {
                                 style: const TextStyle(color: Colors.white),
                                 decoration: InputDecoration(
                                   hintText: '输入 4-6 位验证码',
-                                  hintStyle: TextStyle(color: Colors.white.withOpacity(0.35)),
+                                  hintStyle: TextStyle(color: Colors.white.withAlpha(89)),
                                   filled: true,
                                   fillColor: AppTokens.bg2,
                                   border: OutlineInputBorder(
@@ -193,11 +193,11 @@ class _AuthPageState extends ConsumerState<AuthPage> {
                                 style: TextButton.styleFrom(
                                   foregroundColor: Colors.white,
                                   backgroundColor: disabledSend
-                                      ? Colors.white.withOpacity(0.08)
-                                      : AppTokens.accentIndigo.withOpacity(0.25),
+                                      ? Colors.white.withAlpha(20)
+                                      : AppTokens.accentIndigo.withAlpha(64),
                                   shape: RoundedRectangleBorder(
                                     borderRadius: BorderRadius.circular(12),
-                                    side: BorderSide(color: Colors.white.withOpacity(0.08)),
+                                    side: BorderSide(color: Colors.white.withAlpha(20)),
                                   ),
                                 ),
                                 child: Text(
@@ -274,9 +274,9 @@ class _SecurityHints extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
+    return const Column(
       crossAxisAlignment: CrossAxisAlignment.start,
-      children: const [
+      children: [
         Text('安全说明', style: TextStyle(color: Colors.white, fontSize: 13)),
         SizedBox(height: 8),
         _Hint('验证码仅用于登录，请勿告诉他人。'),
@@ -320,11 +320,11 @@ class _GlassCard extends StatelessWidget {
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(18),
-        color: Colors.white.withOpacity(0.05),
-        border: Border.all(color: Colors.white.withOpacity(0.06)),
+        color: Colors.white.withAlpha(13),
+        border: Border.all(color: Colors.white.withAlpha(15)),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.25),
+            color: Colors.black.withAlpha(64),
             blurRadius: 16,
             offset: const Offset(0, 10),
           ),
@@ -360,7 +360,7 @@ class _AuroraBackground extends StatelessWidget {
             child: Container(
               width: 220,
               height: 220,
-              decoration: BoxDecoration(
+              decoration: const BoxDecoration(
                 shape: BoxShape.circle,
                 gradient: RadialGradient(
                   colors: [Color(0xFF7B8CFF), Colors.transparent],
@@ -374,7 +374,7 @@ class _AuroraBackground extends StatelessWidget {
             child: Container(
               width: 260,
               height: 260,
-              decoration: BoxDecoration(
+              decoration: const BoxDecoration(
                 shape: BoxShape.circle,
                 gradient: RadialGradient(
                   colors: [Color(0xFFFF8AD9), Colors.transparent],

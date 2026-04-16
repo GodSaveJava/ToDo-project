@@ -128,7 +128,9 @@ class _CelebrationPainter extends CustomPainter {
       final pos = center + Offset(cos(s.angle), sin(s.angle)) * (r + wobble);
 
       final paint = Paint()
-        ..color = s.color.withOpacity(0.95 * alpha)
+        ..color = s.color.withAlpha(
+          ((0.95 * alpha) * 255).round().clamp(0, 255),
+        )
         ..style = PaintingStyle.fill;
 
       _drawStar(canvas, pos, s.size, paint, rotation: s.angle + eased * 2.2);

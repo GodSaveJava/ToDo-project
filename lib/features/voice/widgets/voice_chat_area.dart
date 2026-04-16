@@ -35,16 +35,16 @@ class VoiceChatArea extends ConsumerWidget {
               child: ChatBubble(
                 isUser: false,
                 text: error,
-                accentColor: Colors.redAccent.withOpacity(0.8),
+                accentColor: Colors.redAccent.withAlpha(204),
               ),
             ),
           if (messages.isEmpty && !showTyping)
-            Align(
+            const Align(
               alignment: Alignment.centerLeft,
               child: ChatBubble(
                 isUser: false,
                 text: '今天想从哪一件小事开始呢？随便跟我说说～',
-                accentColor: const Color(0xFFFFB4E6),
+                accentColor: Color(0xFFFFB4E6),
               ),
             )
           else

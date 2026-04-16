@@ -63,8 +63,8 @@ class ChatBubble extends StatelessWidget {
               gradient: isUser
                   ? LinearGradient(
                       colors: [
-                        accentColor.withOpacity(0.2),
-                        accentColor.withOpacity(0.05),
+                        accentColor.withAlpha(51),
+                        accentColor.withAlpha(13),
                       ],
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
@@ -78,7 +78,7 @@ class ChatBubble extends StatelessWidget {
                       end: Alignment.bottomRight,
                     ),
               border: Border.all(
-                color: accentColor.withOpacity(isUser ? 0.7 : 0.3),
+                color: accentColor.withAlpha(isUser ? 179 : 77),
                 width: 1,
               ),
             ),

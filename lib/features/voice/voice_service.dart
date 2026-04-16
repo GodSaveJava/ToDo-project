@@ -7,9 +7,9 @@ import 'package:speech_to_text/speech_to_text.dart' as stt;
 /// 识别策略：preferredLocale > 设备中文 locale > 第一个可用 locale
 class VoiceService extends ChangeNotifier {
   VoiceService({
-    String? preferredLocale,
+    this.preferredLocale,
     this.onFinalText,
-  }) : preferredLocale = preferredLocale {
+  }) {
     _speech = stt.SpeechToText();
   }
 
@@ -78,9 +78,11 @@ class VoiceService extends ChangeNotifier {
           _currentText = result.recognizedWords;
           notifyListeners();
         },
-        listenMode: stt.ListenMode.deviceDefault,
-        partialResults: true,
-        cancelOnError: true,
+        listenOptions: stt.SpeechListenOptions(
+          listenMode: stt.ListenMode.deviceDefault,
+          partialResults: true,
+          cancelOnError: true,
+        ),
         localeId: locale,
       );
       _isListening = true;

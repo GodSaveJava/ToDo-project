@@ -43,7 +43,3 @@ class ProxyAiService implements AiService {
     return AiChatReply(text: text);
   }
 }
-
-extension<T> on List<T> {
-  T? get firstOrNull => isEmpty ? null : first;
-}

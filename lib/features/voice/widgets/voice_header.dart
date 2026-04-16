@@ -28,7 +28,7 @@ class VoiceHeader extends ConsumerWidget {
               ),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withOpacity(0.4),
+                  color: Colors.black.withAlpha(102),
                   blurRadius: 12,
                   offset: const Offset(0, 4),
                 ),

@@ -115,7 +115,7 @@ class _BubbleItem extends StatelessWidget {
         child: Text(
           message.text,
           style: TextStyle(
-            color: isUser ? Colors.white : Colors.white.withOpacity(0.9),
+            color: isUser ? Colors.white : Colors.white.withAlpha(230),
             fontSize: 15,
             height: 1.5,
           ),
@@ -143,7 +143,7 @@ class _InputBar extends StatelessWidget {
               style: const TextStyle(color: Colors.white),
               decoration: InputDecoration(
                 hintText: '说点什么吧～',
-                hintStyle: TextStyle(color: Colors.white.withOpacity(0.4)),
+                hintStyle: TextStyle(color: Colors.white.withAlpha(102)),
                 filled: true,
                 fillColor: AppTokens.bg2,
                 border: OutlineInputBorder(

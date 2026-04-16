@@ -128,12 +128,12 @@ class _MicButtonShell extends StatelessWidget {
                 shape: BoxShape.circle,
                 boxShadow: [
                   BoxShadow(
-                    color: const Color(0xFF87F5FF).withOpacity(0.24),
+                    color: const Color(0xFF87F5FF).withAlpha(61),
                     blurRadius: glow,
                     spreadRadius: spread,
                   ),
                   BoxShadow(
-                    color: const Color(0xFFFF8AD9).withOpacity(0.18),
+                    color: const Color(0xFFFF8AD9).withAlpha(46),
                     blurRadius: glow * 0.9,
                     spreadRadius: spread * 0.8,
                   ),
@@ -160,7 +160,7 @@ class _MicButtonShell extends StatelessWidget {
               boxShadow: [
                 // 外发光：轻多巴胺，不要过爆
                 BoxShadow(
-                  color: Colors.blueAccent.withOpacity(0.6),
+                  color: Colors.blueAccent.withAlpha(153),
                   blurRadius: 24,
                   spreadRadius: 1,
                 ),
@@ -178,7 +178,7 @@ class _MicButtonShell extends StatelessWidget {
                     height: size - 18,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: Colors.black.withOpacity(0.18),
+                      color: Colors.black.withAlpha(46),
                     ),
                   ),
                 ),
@@ -253,7 +253,8 @@ class _OrbitingSparksState extends State<_OrbitingSparks>
       child: Icon(
         Icons.star_rounded,
         size: size,
-        color: const Color(0xFF87F5FF).withOpacity(opacity),
+        color: const Color(0xFF87F5FF)
+            .withAlpha((opacity * 255).round().clamp(0, 255)),
       ),
     );
   }
