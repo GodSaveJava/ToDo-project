@@ -6,12 +6,21 @@ import 'package:speech_to_text/speech_to_text.dart' as stt;
 /// 新增：[preferredLocale] 支持外部传入语言设置（来自 AppSettings.voiceLocale）
 /// 识别策略：preferredLocale > 设备中文 locale > 第一个可用 locale
 class VoiceService extends ChangeNotifier {
-  VoiceService({this.preferredLocale}) {
+  VoiceService({
+    String? preferredLocale,
+    this.onFinalText,
+  }) : preferredLocale = preferredLocale {
     _speech = stt.SpeechToText();
   }
 
   /// 来自 AppSettings.voiceLocale，null 时自动检测
-  final String? preferredLocale;
+  String? preferredLocale;
+
+  final void Function(String text)? onFinalText;
+
+  void setPreferredLocale(String? locale) {
+    preferredLocale = locale;
+  }
 
   // ===== 插件实例 =====
   late final stt.SpeechToText _speech;
@@ -22,7 +31,6 @@ class VoiceService extends ChangeNotifier {
   bool _isInitializing = false;
   String _currentText = '';
   String _errorMessage = '';
-  final List<String> _userMessages = <String>[];
   int _celebrationNonce = 0;
 
   bool get isAvailable => _isAvailable;
@@ -30,7 +38,6 @@ class VoiceService extends ChangeNotifier {
   bool get isInitializing => _isInitializing;
   String get currentText => _currentText;
   String get errorMessage => _errorMessage;
-  List<String> get userMessages => List.unmodifiable(_userMessages);
   int get celebrationNonce => _celebrationNonce;
 
   // ===== 生命周期：初始化 =====
@@ -106,7 +113,7 @@ class VoiceService extends ChangeNotifier {
     final text = _currentText.trim();
     _currentText = '';
     if (text.length < 2) return;
-    _userMessages.add(text);
+    onFinalText?.call(text);
     _celebrationNonce++;
   }
 

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'voice_service.dart';
+import 'voice_providers.dart';
 import 'widgets/celebration_overlay.dart';
 import 'widgets/hold_to_talk_button.dart';
 import 'widgets/voice_chat_area.dart';
@@ -20,30 +20,21 @@ import 'widgets/voice_header.dart';
 /// - `VoiceChatArea`：历史消息 + 实时转写
 /// - `HoldToTalkButton`：长按说话按钮（呼吸光晕 + 星星微动画）
 /// - `CelebrationOverlay`：松手后的短庆祝动画
-class VoiceScreen extends StatelessWidget {
+class VoiceScreen extends ConsumerWidget {
   const VoiceScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    // Provider 注入：这里用临时页面内注入；后续可以移到全局 MultiProvider。
-    return ChangeNotifierProvider(
-      create: (_) => VoiceService()..init(),
-      child: const _VoiceScreenBody(),
-    );
+  Widget build(BuildContext context, WidgetRef ref) {
+    return const _VoiceScreenBody();
   }
 }
 
-class _VoiceScreenBody extends StatefulWidget {
+class _VoiceScreenBody extends ConsumerWidget {
   const _VoiceScreenBody();
 
   @override
-  State<_VoiceScreenBody> createState() => _VoiceScreenBodyState();
-}
-
-class _VoiceScreenBodyState extends State<_VoiceScreenBody> {
-  @override
-  Widget build(BuildContext context) {
-    final service = context.watch<VoiceService>();
+  Widget build(BuildContext context, WidgetRef ref) {
+    final service = ref.watch(voiceServiceProvider);
 
     return Scaffold(
       backgroundColor: const Color(0xFF050815),
@@ -95,4 +86,3 @@ class _BottomBar extends StatelessWidget {
     );
   }
 }
-

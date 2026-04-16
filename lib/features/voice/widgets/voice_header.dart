@@ -1,16 +1,17 @@
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../voice_providers.dart';
 import '../voice_service.dart';
 
 /// 顶部区域：头像 + 温柔状态文案
-class VoiceHeader extends StatelessWidget {
+class VoiceHeader extends ConsumerWidget {
   const VoiceHeader({super.key, this.textMode = false});
 
   final bool textMode;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
 
     return Padding(
@@ -49,8 +50,9 @@ class VoiceHeader extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 2),
-              Consumer<VoiceService>(
-                builder: (_, service, __) {
+              Builder(
+                builder: (_) {
+                  final service = ref.watch(voiceServiceProvider);
                   final (text, color) = _resolveStatus(
                     service: service,
                     textMode: textMode,
@@ -60,8 +62,7 @@ class VoiceHeader extends StatelessWidget {
                     child: Text(
                       text,
                       key: ValueKey(text),
-                      style: theme.textTheme.bodySmall
-                          ?.copyWith(color: color),
+                      style: theme.textTheme.bodySmall?.copyWith(color: color),
                     ),
                   );
                 },

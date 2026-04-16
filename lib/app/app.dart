@@ -8,6 +8,7 @@ import '../features/chat/pages/chat_page.dart';
 import '../features/settings/pages/settings_page.dart';
 import '../features/tasks/pages/tasks_page.dart';
 import '../features/voice/voice_screen.dart';
+import '../features/rewards/widgets/reward_overlay.dart';
 
 class ChatFlowApp extends StatelessWidget {
   const ChatFlowApp({super.key});
@@ -80,9 +81,14 @@ class _MainShellState extends State<_MainShell> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: IndexedStack(
-        index: _index,
-        children: _pages,
+      body: Stack(
+        children: [
+          IndexedStack(
+            index: _index,
+            children: _pages,
+          ),
+          const RewardOverlay(),
+        ],
       ),
       bottomNavigationBar: NavigationBar(
         backgroundColor: AppTokens.bg1,

@@ -1,21 +1,21 @@
 import 'dart:math';
 
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../voice_service.dart';
+import '../voice_providers.dart';
 
 /// 长按说话按钮（语音第一的核心入口）
 /// - 长按开始听写、松手停止
 /// - 监听中：呼吸光晕 + 星星微动画
-class HoldToTalkButton extends StatefulWidget {
+class HoldToTalkButton extends ConsumerStatefulWidget {
   const HoldToTalkButton({super.key});
 
   @override
-  State<HoldToTalkButton> createState() => _HoldToTalkButtonState();
+  ConsumerState<HoldToTalkButton> createState() => _HoldToTalkButtonState();
 }
 
-class _HoldToTalkButtonState extends State<HoldToTalkButton>
+class _HoldToTalkButtonState extends ConsumerState<HoldToTalkButton>
     with SingleTickerProviderStateMixin {
   late final AnimationController _breathController;
   late final Animation<double> _breath;
@@ -38,64 +38,61 @@ class _HoldToTalkButtonState extends State<HoldToTalkButton>
 
   @override
   Widget build(BuildContext context) {
-    return Consumer<VoiceService>(
-      builder: (context, service, _) {
-        final isListening = service.isListening;
+    final service = ref.watch(voiceServiceProvider);
+    final isListening = service.isListening;
 
-        if (isListening) {
-          _breathController.repeat(reverse: true);
-        } else {
-          _breathController.stop();
-          _breathController.value = 0;
-        }
+    if (isListening) {
+      _breathController.repeat(reverse: true);
+    } else {
+      _breathController.stop();
+      _breathController.value = 0;
+    }
 
-        return Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // 监听提示：出现/消失都要轻柔（不抢注意力）
-            AnimatedOpacity(
-              duration: const Duration(milliseconds: 250),
-              opacity: isListening ? 1 : 0.0,
-              child: Text(
-                '我在听，你就随便说说～',
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: Colors.white70,
-                    ),
-              ),
-            ),
-            const SizedBox(height: 8),
-            GestureDetector(
-              onLongPressStart: (_) {
-                if (!service.isAvailable && !service.isInitializing) {
-                  service.init();
-                } else {
-                  service.startListening();
-                }
-              },
-              onLongPressEnd: (_) {
-                service.stopListening();
-              },
-              child: AnimatedBuilder(
-                animation: _breath,
-                builder: (context, _) {
-                  final glow = 12 + 18 * _breath.value;
-                  final spread = 0.5 + 1.2 * _breath.value;
-                  final scale = isListening ? 1.0 + 0.06 * _breath.value : 1.0;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        // 监听提示：出现/消失都要轻柔（不抢注意力）
+        AnimatedOpacity(
+          duration: const Duration(milliseconds: 250),
+          opacity: isListening ? 1 : 0.0,
+          child: Text(
+            '我在听，你就随便说说～',
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: Colors.white70,
+                ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        GestureDetector(
+          onLongPressStart: (_) {
+            if (!service.isAvailable && !service.isInitializing) {
+              service.init();
+            } else {
+              service.startListening();
+            }
+          },
+          onLongPressEnd: (_) {
+            service.stopListening();
+          },
+          child: AnimatedBuilder(
+            animation: _breath,
+            builder: (context, _) {
+              final glow = 12 + 18 * _breath.value;
+              final spread = 0.5 + 1.2 * _breath.value;
+              final scale = isListening ? 1.0 + 0.06 * _breath.value : 1.0;
 
-                  return Transform.scale(
-                    scale: scale,
-                    child: _MicButtonShell(
-                      isListening: isListening,
-                      glow: glow,
-                      spread: spread,
-                    ),
-                  );
-                },
-              ),
-            ),
-          ],
-        );
-      },
+              return Transform.scale(
+                scale: scale,
+                child: _MicButtonShell(
+                  isListening: isListening,
+                  glow: glow,
+                  spread: spread,
+                ),
+              );
+            },
+          ),
+        ),
+      ],
     );
   }
 }
