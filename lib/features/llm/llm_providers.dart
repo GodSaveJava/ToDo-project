@@ -3,8 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/env/env_config.dart';
 import '../../core/network/http_client.dart';
 import '../../core/network/network_config.dart';
+import '../settings/settings_providers.dart';
 import 'ai_service.dart';
 import 'ai_service_direct.dart';
+import 'ai_service_fake.dart';
 import 'ai_service_proxy.dart';
 
 /// NetworkConfig：从 EnvConfig 读（可代理）
@@ -23,8 +25,31 @@ final aiServiceProvider = Provider<AiService>((ref) {
   final config = ref.watch(networkConfigProvider);
   final client = ref.watch(httpClientProvider);
 
-  if (config.useProxy) {
+  final mode = EnvConfig.llmMode;
+
+  if (mode == 'fake') {
+    final settings = ref.read(settingsControllerProvider);
+    final fake = FakeAiService(tone: settings.settings.tone);
+
+    // 设置变化时同步 tone（不重建服务实例）
+    ref.listen(settingsControllerProvider, (prev, next) {
+      if (prev?.settings.tone != next.settings.tone) {
+        fake.tone = next.settings.tone;
+      }
+    });
+
+    return fake;
+  }
+
+  if (mode == 'direct') {
+    return DirectAiService(http: client);
+  }
+
+  // 默认：proxy（兼容网关）
+  if (config.useProxy || mode == 'proxy') {
     return ProxyAiService(http: client);
   }
+
+  // 兜底：直连
   return DirectAiService(http: client);
 });

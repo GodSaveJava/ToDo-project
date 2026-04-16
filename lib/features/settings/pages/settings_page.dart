@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/theme/app_tokens.dart';
+import '../../auth/auth_providers.dart';
 import '../models/settings.dart';
 import '../settings_providers.dart';
 
@@ -23,6 +24,31 @@ class SettingsPage extends ConsumerWidget {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          _SectionTitle('账号'),
+          _Card(
+            child: ListTile(
+              title: Text(
+                ctrl.settings.voiceLocale.isNotEmpty ? '已登录' : '已登录',
+                style: const TextStyle(color: Colors.white),
+              ),
+              subtitle: Text(
+                ref.watch(authControllerProvider).session?.phone ?? '手机号已隐藏',
+                style: TextStyle(
+                  color: Colors.white.withOpacity(0.5),
+                  fontSize: 12,
+                ),
+              ),
+              trailing: TextButton(
+                onPressed: () async {
+                  // 先清理本地状态（避免未来做 userId key 后无法清理）
+                  await ref.read(settingsControllerProvider).resetToDefaults();
+                  await ref.read(authControllerProvider).signOut();
+                },
+                child: const Text('退出登录', style: TextStyle(color: AppTokens.accentPink)),
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
           _SectionTitle('AI 语气'),
           _Card(
             child: Column(
@@ -43,12 +69,46 @@ class SettingsPage extends ConsumerWidget {
           const SizedBox(height: 16),
           _SectionTitle('语音'),
           _Card(
-            child: SwitchListTile(
-              value: settings.enableTts,
-              title: const Text('启用 AI 语音朗读', style: TextStyle(color: Colors.white)),
-              subtitle: Text('让 AI 用语音回复你', style: TextStyle(color: Colors.white.withOpacity(0.5), fontSize: 12)),
-              activeColor: AppTokens.accentBlue,
-              onChanged: (v) => ref.read(settingsControllerProvider).setEnableTts(v),
+            child: Column(
+              children: [
+                ListTile(
+                  title: const Text('识别语言', style: TextStyle(color: Colors.white)),
+                  subtitle: Text(
+                    _localeLabel(settings.voiceLocale),
+                    style: TextStyle(
+                      color: Colors.white.withOpacity(0.5),
+                      fontSize: 12,
+                    ),
+                  ),
+                  trailing: PopupMenuButton<String>(
+                    color: AppTokens.bg1,
+                    onSelected: (v) =>
+                        ref.read(settingsControllerProvider).setVoiceLocale(v),
+                    itemBuilder: (context) => const [
+                      PopupMenuItem(value: 'auto', child: Text('自动', style: TextStyle(color: Colors.white))),
+                      PopupMenuItem(value: 'zh_CN', child: Text('中文（简体）', style: TextStyle(color: Colors.white))),
+                      PopupMenuItem(value: 'en_US', child: Text('English (US)', style: TextStyle(color: Colors.white))),
+                    ],
+                    child: const Icon(Icons.language, color: Colors.white54),
+                  ),
+                ),
+                const Divider(height: 1, color: Colors.white12),
+                SwitchListTile(
+                  value: settings.enableTts,
+                  title:
+                      const Text('启用 AI 语音朗读', style: TextStyle(color: Colors.white)),
+                  subtitle: Text(
+                    '开发中：后续接入 TTS',
+                    style: TextStyle(
+                      color: Colors.white.withOpacity(0.5),
+                      fontSize: 12,
+                    ),
+                  ),
+                  activeColor: AppTokens.accentBlue,
+                  onChanged: (v) =>
+                      ref.read(settingsControllerProvider).setEnableTts(v),
+                ),
+              ],
             ),
           ),
           const SizedBox(height: 16),
@@ -107,4 +167,14 @@ class _Card extends StatelessWidget {
       child: child,
     );
   }
+}
+
+String _localeLabel(String value) {
+  final v = value.trim();
+  return switch (v) {
+    '' || 'auto' => '自动',
+    'zh_CN' => '中文（简体）',
+    'en_US' => 'English (US)',
+    _ => v,
+  };
 }

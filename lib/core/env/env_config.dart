@@ -7,6 +7,9 @@ class EnvConfig {
   static const _kApiKey = 'LLM_API_KEY';
   static const _kBaseUrl = 'LLM_BASE_URL';
   static const _kUseProxy = 'LLM_USE_PROXY';
+  static const _kLlmMode = 'LLM_MODE';
+
+  static const _kAuthBaseUrl = 'AUTH_BASE_URL';
 
   static bool _loaded = false;
 
@@ -20,10 +23,18 @@ class EnvConfig {
     const keyFromDefine = String.fromEnvironment(_kApiKey, defaultValue: '');
     const urlFromDefine = String.fromEnvironment(_kBaseUrl, defaultValue: '');
     const proxyFromDefine = String.fromEnvironment(_kUseProxy, defaultValue: '');
+    const llmModeFromDefine =
+        String.fromEnvironment(_kLlmMode, defaultValue: '');
+    const authBaseUrlFromDefine =
+        String.fromEnvironment(_kAuthBaseUrl, defaultValue: '');
 
     if (keyFromDefine.isNotEmpty) dotenv.env[_kApiKey] = keyFromDefine;
     if (urlFromDefine.isNotEmpty) dotenv.env[_kBaseUrl] = urlFromDefine;
     if (proxyFromDefine.isNotEmpty) dotenv.env[_kUseProxy] = proxyFromDefine;
+    if (llmModeFromDefine.isNotEmpty) dotenv.env[_kLlmMode] = llmModeFromDefine;
+    if (authBaseUrlFromDefine.isNotEmpty) {
+      dotenv.env[_kAuthBaseUrl] = authBaseUrlFromDefine;
+    }
 
     _loaded = true;
   }
@@ -38,6 +49,16 @@ class EnvConfig {
     return value;
   }
 
+  /// LLM 模式：fake / proxy / direct
+  ///
+  /// - fake：本地模板假 AI（默认）
+  /// - proxy：OpenAI 兼容网关（需要 LLM_API_KEY）
+  /// - direct：Gemini 直连（需要 key；且 baseUrl 需指向 Google 端点）
+  static String get llmMode {
+    final value = (dotenv.maybeGet(_kLlmMode) ?? '').trim().toLowerCase();
+    return value.isNotEmpty ? value : 'fake';
+  }
+
   static String get llmBaseUrl {
     final value = dotenv.maybeGet(_kBaseUrl)?.trim() ?? '';
     return value.isNotEmpty ? value : 'https://api.groq.com/openai';
@@ -46,6 +67,11 @@ class EnvConfig {
   static bool get useProxy {
     final raw = (dotenv.maybeGet(_kUseProxy) ?? '').trim().toLowerCase();
     return raw == 'true' || raw == '1' || raw == 'yes';
+  }
+
+  /// Auth 后端地址（短信登录）
+  static String get authBaseUrl {
+    return (dotenv.maybeGet(_kAuthBaseUrl) ?? '').trim();
   }
 
   static void assertProductionSafe() {

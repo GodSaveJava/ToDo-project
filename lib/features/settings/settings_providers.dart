@@ -1,6 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../tasks/task_providers.dart';
+import '../../core/storage/storage_providers.dart';
 import 'settings_controller.dart';
 import 'settings_repository.dart';
 

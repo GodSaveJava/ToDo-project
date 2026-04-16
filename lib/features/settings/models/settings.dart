@@ -1,7 +1,7 @@
 class AppSettings {
   const AppSettings({
     this.animationIntensity = 1.0,
-    this.voiceLocale = 'zh_CN',
+    this.voiceLocale = 'auto',
     this.enableTts = false,
     this.reminderEnabled = false,
     this.tone = AiTone.warm,
@@ -49,7 +49,7 @@ class AppSettings {
   factory AppSettings.fromJson(Map<String, dynamic> json) {
     return AppSettings(
       animationIntensity: (json['animationIntensity'] as num?)?.toDouble() ?? 1.0,
-      voiceLocale: json['voiceLocale'] as String? ?? 'zh_CN',
+      voiceLocale: json['voiceLocale'] as String? ?? 'auto',
       enableTts: json['enableTts'] as bool? ?? false,
       reminderEnabled: json['reminderEnabled'] as bool? ?? false,
       tone: json['tone'] != null

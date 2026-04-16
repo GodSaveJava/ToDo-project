@@ -4,9 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'app/app.dart';
 import 'core/env/env_config.dart';
 import 'core/storage/local_storage.dart';
-import 'features/chat/chat_providers.dart';
-import 'features/settings/settings_providers.dart';
-import 'features/tasks/task_providers.dart';
+import 'core/storage/storage_providers.dart';
+import 'features/auth/auth_providers.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -20,11 +19,8 @@ Future<void> main() async {
     ],
   );
 
-  await Future.wait([
-    container.read(taskControllerProvider).init(),
-    container.read(settingsControllerProvider).init(),
-    container.read(chatControllerProvider).init(),
-  ]);
+  // 先初始化鉴权（决定是否进入主功能模块）
+  await container.read(authControllerProvider).init();
 
   runApp(
     UncontrolledProviderScope(

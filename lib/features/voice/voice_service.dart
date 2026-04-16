@@ -118,10 +118,11 @@ class VoiceService extends ChangeNotifier {
       if (locales.isEmpty) return null;
 
       // 1. 用户手动设置的 locale
-      if (preferredLocale != null && preferredLocale!.isNotEmpty) {
+      final pref = preferredLocale?.trim();
+      if (pref != null && pref.isNotEmpty && pref.toLowerCase() != 'auto') {
         final match = locales.where(
           (l) => l.localeId.toLowerCase() ==
-              preferredLocale!.toLowerCase(),
+              pref.toLowerCase(),
         );
         if (match.isNotEmpty) return match.first.localeId;
       }

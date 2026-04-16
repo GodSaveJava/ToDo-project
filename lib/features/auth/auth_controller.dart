@@ -1,0 +1,133 @@
+import 'package:flutter/foundation.dart';
+
+import 'auth_api.dart';
+import 'auth_secure_storage.dart';
+import 'models/auth_send_code_result.dart';
+import 'models/auth_session.dart';
+import 'models/auth_verify_result.dart';
+
+class AuthController extends ChangeNotifier {
+  AuthController({
+    required AuthApi api,
+    required AuthSecureStorage secureStorage,
+  })  : _api = api,
+        _secureStorage = secureStorage;
+
+  final AuthApi _api;
+  final AuthSecureStorage _secureStorage;
+
+  AuthSession? _session;
+  bool _isInitialized = false;
+  bool _isSendingCode = false;
+  bool _isVerifying = false;
+  bool _isSigningOut = false;
+  String _errorMessage = '';
+
+  AuthSession? get session => _session;
+  bool get isInitialized => _isInitialized;
+  bool get isAuthenticated => _session != null;
+  bool get isSendingCode => _isSendingCode;
+  bool get isVerifying => _isVerifying;
+  bool get isSigningOut => _isSigningOut;
+  String get errorMessage => _errorMessage;
+
+  Future<void> init() async {
+    if (_isInitialized) return;
+    _session = await _secureStorage.loadSession();
+    _isInitialized = true;
+    notifyListeners();
+  }
+
+  Future<AuthSendCodeResult> sendSmsCode({
+    required String phone,
+  }) async {
+    _errorMessage = '';
+    _isSendingCode = true;
+    notifyListeners();
+
+    try {
+      _isSendingCode = false;
+      notifyListeners();
+
+      final res = await _api.sendSmsCode(phone: phone);
+      return AuthSendCodeResult(
+        success: res.success,
+        message: res.message ?? (res.success ? '验证码已发送' : '发送失败，请稍后再试'),
+        retryAfterSeconds: res.retryAfterSeconds,
+      );
+    } catch (_) {
+      _isSendingCode = false;
+      _errorMessage = '发送失败，请稍后再试';
+      notifyListeners();
+      return const AuthSendCodeResult(
+        success: false,
+        message: '发送失败，请稍后再试',
+        retryAfterSeconds: 60,
+      );
+    }
+  }
+
+  Future<AuthVerifyResult> verifyCode({
+    required String phone,
+    required String code,
+  }) async {
+    _errorMessage = '';
+    _isVerifying = true;
+    notifyListeners();
+
+    try {
+      final res = await _api.verifySmsCode(phone: phone, code: code);
+      final session = AuthSession(
+        accessToken: res.accessToken,
+        refreshToken: res.refreshToken,
+        userId: res.userId,
+        phone: phone,
+        expiresAt: res.expiresAt,
+      );
+
+      _session = session;
+      await _secureStorage.saveSession(session);
+      _isVerifying = false;
+      notifyListeners();
+      return AuthVerifyResult(
+        success: true,
+        message: '登录成功',
+        session: session,
+      );
+    } catch (_) {
+      _isVerifying = false;
+      _errorMessage = '验证码错误或已过期';
+      notifyListeners();
+      return const AuthVerifyResult(
+        success: false,
+        message: '验证码错误或已过期',
+      );
+    }
+  }
+
+  Future<void> signOut() async {
+    if (_isSigningOut) return;
+
+    _isSigningOut = true;
+    _errorMessage = '';
+    notifyListeners();
+
+    final current = _session;
+
+    if (current != null) {
+      try {
+        await _api.logout(
+          accessToken: current.accessToken,
+          refreshToken: current.refreshToken,
+        );
+      } catch (_) {
+        // 忽略网络问题：本地仍然清会话
+      }
+    }
+
+    await _secureStorage.clearSession();
+    _session = null;
+    _isSigningOut = false;
+    notifyListeners();
+  }
+}
