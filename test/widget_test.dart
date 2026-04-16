@@ -1,30 +1,15 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:adhd_friendly_chat/main.dart';
+import 'package:adhd_friendly_chat/core/storage/scoped_keys.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  test('scopedStorageKey: 未登录不加前缀', () {
+    expect(scopedStorageKey(baseKey: 'chat_messages', userId: null), 'chat_messages');
+    expect(scopedStorageKey(baseKey: 'chat_messages', userId: ''), 'chat_messages');
+  });
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
-
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
-
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+  test('scopedStorageKey: 登录后按 userId 隔离', () {
+    expect(scopedStorageKey(baseKey: 'chat_messages', userId: '123'), 'u_123_chat_messages');
+    expect(scopedStorageKey(baseKey: 'task_items', userId: 'u1'), 'u_u1_task_items');
   });
 }
