@@ -13,9 +13,10 @@ class AuthApi {
     final configured = EnvConfig.authBaseUrl.trim();
     if (configured.isNotEmpty) return configured;
 
-    // Android 模拟器访问宿主机 localhost 需要走 10.0.2.2
-    if (!Platform.isAndroid) return 'http://127.0.0.1:8080';
-    return 'http://10.0.2.2:8080';
+    // 默认走 adb reverse（真机/模拟器都可用）：
+    // `adb reverse tcp:8080 tcp:8080`
+    // 然后客户端访问 `127.0.0.1:8080` 即可命中电脑上的后端。
+    return 'http://127.0.0.1:8080';
   }
 
   Future<SendSmsCodeResponse> sendSmsCode({required String phone}) async {
@@ -147,4 +148,3 @@ class RefreshResponse {
     );
   }
 }
-

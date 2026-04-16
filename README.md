@@ -37,6 +37,10 @@ LLM_USE_PROXY=false
 ```
 
 > Android 模拟器访问宿主机后端通常用 `http://10.0.2.2:8080`。
+>
+> **推荐（真机/模拟器通用）**：使用端口反向代理
+> - `adb reverse tcp:8080 tcp:8080`
+> - App 访问 `http://127.0.0.1:8080`
 
 ## 运行后端（Go + Gin）
 后端在 `D:\\ToDo project\\backend`。
