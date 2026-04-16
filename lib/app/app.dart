@@ -5,11 +5,8 @@ import '../app/theme/app_tokens.dart';
 import '../features/auth/auth_providers.dart';
 import '../features/auth/pages/auth_page.dart';
 import '../features/chat/pages/chat_page.dart';
-import '../features/chat/chat_providers.dart';
 import '../features/settings/pages/settings_page.dart';
-import '../features/settings/settings_providers.dart';
 import '../features/tasks/pages/tasks_page.dart';
-import '../features/tasks/task_providers.dart';
 import '../features/voice/voice_screen.dart';
 
 class ChatFlowApp extends StatelessWidget {
@@ -32,39 +29,11 @@ class ChatFlowApp extends StatelessWidget {
   }
 }
 
-class _AuthGate extends ConsumerStatefulWidget {
+class _AuthGate extends ConsumerWidget {
   const _AuthGate();
 
   @override
-  ConsumerState<_AuthGate> createState() => _AuthGateState();
-}
-
-class _AuthGateState extends ConsumerState<_AuthGate> {
-  bool _bootstrapped = false;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _maybeBootstrap();
-  }
-
-  void _maybeBootstrap() {
-    final auth = ref.read(authControllerProvider);
-    if (!auth.isInitialized || !auth.isAuthenticated) return;
-    if (_bootstrapped) return;
-
-    _bootstrapped = true;
-    Future.microtask(() async {
-      await Future.wait([
-        ref.read(settingsControllerProvider).init(),
-        ref.read(taskControllerProvider).init(),
-        ref.read(chatControllerProvider).init(),
-      ]);
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final auth = ref.watch(authControllerProvider);
 
     if (!auth.isInitialized) {
@@ -87,7 +56,6 @@ class _AuthGateState extends ConsumerState<_AuthGate> {
       return const AuthPage();
     }
 
-    _maybeBootstrap();
     return const _MainShell();
   }
 }

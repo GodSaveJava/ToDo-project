@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/storage/storage_providers.dart';
+import '../auth/current_user_providers.dart';
 import '../llm/llm_providers.dart';
 import '../settings/settings_providers.dart';
 import '../tasks/task_providers.dart';
@@ -9,7 +10,8 @@ import 'chat_repository.dart';
 
 final chatRepositoryProvider = Provider<ChatRepository>((ref) {
   final storage = ref.watch(localStorageProvider);
-  return ChatRepository(storage);
+  final userId = ref.watch(currentUserIdProvider);
+  return ChatRepository(storage, userId: userId);
 });
 
 final chatControllerProvider = ChangeNotifierProvider<ChatController>((ref) {
@@ -17,7 +19,8 @@ final chatControllerProvider = ChangeNotifierProvider<ChatController>((ref) {
   final ai = ref.read(aiServiceProvider);
   final taskCtrl = ref.read(taskControllerProvider);
   final extractor = ref.read(taskExtractionEngineProvider);
-  final repo = ref.read(chatRepositoryProvider);
+  // repo 需要跟随 userId 变化而变化
+  final repo = ref.watch(chatRepositoryProvider);
   final settings = ref.read(settingsControllerProvider);
 
   final controller = ChatController(
@@ -35,5 +38,6 @@ final chatControllerProvider = ChangeNotifierProvider<ChatController>((ref) {
     }
   });
 
+  Future.microtask(controller.init);
   return controller;
 });

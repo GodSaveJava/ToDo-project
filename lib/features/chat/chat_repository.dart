@@ -1,4 +1,5 @@
 import '../../core/storage/local_storage.dart';
+import '../../core/storage/scoped_keys.dart';
 import 'models/message.dart';
 
 /// 聊天消息持久化仓库
@@ -7,9 +8,10 @@ import 'models/message.dart';
 /// - 保留最近 [_maxMessages] 条，防止无限增长
 /// - 只持久化 finalized 消息，drafting 状态不存储
 class ChatRepository {
-  ChatRepository(this._storage);
+  ChatRepository(this._storage, {required this.userId});
 
   final LocalStorage _storage;
+  final String? userId;
 
   static const _kKey = 'chat_messages';
 
@@ -18,7 +20,7 @@ class ChatRepository {
 
   /// 从本地读取消息列表
   List<ChatMessage> loadMessages() {
-    final list = _storage.readList(_kKey);
+    final list = _storage.readList(_key(_kKey));
     final messages = <ChatMessage>[];
     for (final json in list) {
       try {
@@ -42,11 +44,16 @@ class ChatRepository {
         ? toSave.sublist(toSave.length - _maxMessages)
         : toSave;
 
-    await _storage.writeList(_kKey, trimmed.map((m) => m.toJson()).toList());
+    await _storage.writeList(
+      _key(_kKey),
+      trimmed.map((m) => m.toJson()).toList(),
+    );
   }
 
   /// 清空聊天记录
   Future<void> clearMessages() async {
-    await _storage.remove(_kKey);
+    await _storage.remove(_key(_kKey));
   }
+
+  String _key(String baseKey) => scopedStorageKey(baseKey: baseKey, userId: userId);
 }
