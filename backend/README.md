@@ -1,0 +1,23 @@
+# 后端（Go + Gin）— 短信登录 MVP
+
+提供短信验证码登录 + refresh token，会配合 Flutter 客户端的 `AUTH_BASE_URL` 使用。
+
+## 本地启动（推荐 Docker）
+1) 复制环境变量：
+   - `cp .env.example .env`
+2) 启动 MySQL + Redis：
+   - `docker compose up -d`
+3) 初始化数据库（首次）：
+   - `docker exec -i chatflow-mysql mysql -uroot -pchatflow chatflow < ./migrations/001_init.sql`
+4) 启动服务：
+   - `go run ./cmd/server`
+
+默认监听：`http://127.0.0.1:8080`
+
+## 短信模式
+默认 `SMS_MODE=mock`：不会发真实短信，会把验证码打印到日志（便于联调）。
+
+要发真实短信（腾讯云短信）：
+- 设置 `SMS_MODE=tencent`
+- 配置 `.env` 中的腾讯云参数（见 `.env.example`）
+

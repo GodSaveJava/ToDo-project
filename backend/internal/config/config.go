@@ -1,0 +1,106 @@
+package config
+
+import (
+	"errors"
+	"os"
+	"strconv"
+	"strings"
+
+	"github.com/joho/godotenv"
+)
+
+type Config struct {
+	Port int
+
+	MySQLDSN string
+
+	RedisAddr     string
+	RedisPassword string
+	RedisDB       int
+
+	JWTSecret            string
+	AccessTokenTTLMin    int
+	RefreshTokenTTLDays  int
+	SmsCooldownSeconds   int
+	SmsCodeTTLSeconds    int
+	SmsIPWindowSeconds   int
+	SmsIPMaxSend         int
+	SmsMode              string
+	TencentSecretID      string
+	TencentSecretKey     string
+	TencentSmsSdkAppID   string
+	TencentSmsSignName   string
+	TencentSmsTemplateID string
+}
+
+func Load() (Config, error) {
+	// 允许没有 .env（比如容器环境），但本地建议放在 backend/.env
+	_ = godotenv.Load()
+
+	cfg := Config{
+		Port:                 getInt("PORT", 8080),
+		MySQLDSN:              os.Getenv("MYSQL_DSN"),
+		RedisAddr:             os.Getenv("REDIS_ADDR"),
+		RedisPassword:         os.Getenv("REDIS_PASSWORD"),
+		RedisDB:               getInt("REDIS_DB", 0),
+		JWTSecret:             strings.TrimSpace(os.Getenv("JWT_SECRET")),
+		AccessTokenTTLMin:     getInt("ACCESS_TOKEN_TTL_MINUTES", 30),
+		RefreshTokenTTLDays:   getInt("REFRESH_TOKEN_TTL_DAYS", 30),
+		SmsCooldownSeconds:    getInt("SMS_COOLDOWN_SECONDS", 60),
+		SmsCodeTTLSeconds:     getInt("SMS_CODE_TTL_SECONDS", 300),
+		SmsIPWindowSeconds:    getInt("SMS_IP_WINDOW_SECONDS", 600),
+		SmsIPMaxSend:          getInt("SMS_IP_MAX_SEND", 10),
+		SmsMode:               strings.ToLower(strings.TrimSpace(getString("SMS_MODE", "mock"))),
+		TencentSecretID:       strings.TrimSpace(os.Getenv("TENCENT_SECRET_ID")),
+		TencentSecretKey:      strings.TrimSpace(os.Getenv("TENCENT_SECRET_KEY")),
+		TencentSmsSdkAppID:    strings.TrimSpace(os.Getenv("TENCENT_SMS_SDK_APP_ID")),
+		TencentSmsSignName:    strings.TrimSpace(os.Getenv("TENCENT_SMS_SIGN_NAME")),
+		TencentSmsTemplateID:  strings.TrimSpace(os.Getenv("TENCENT_SMS_TEMPLATE_ID")),
+	}
+
+	if cfg.MySQLDSN == "" {
+		return Config{}, errors.New("MYSQL_DSN is required")
+	}
+	if cfg.RedisAddr == "" {
+		return Config{}, errors.New("REDIS_ADDR is required")
+	}
+	if cfg.JWTSecret == "" {
+		return Config{}, errors.New("JWT_SECRET is required")
+	}
+
+	if cfg.SmsMode != "mock" && cfg.SmsMode != "tencent" {
+		return Config{}, errors.New("SMS_MODE must be mock or tencent")
+	}
+	if cfg.SmsMode == "tencent" {
+		if cfg.TencentSecretID == "" ||
+			cfg.TencentSecretKey == "" ||
+			cfg.TencentSmsSdkAppID == "" ||
+			cfg.TencentSmsSignName == "" ||
+			cfg.TencentSmsTemplateID == "" {
+			return Config{}, errors.New("tencent sms env vars are required when SMS_MODE=tencent")
+		}
+	}
+
+	return cfg, nil
+}
+
+func getString(key, fallback string) string {
+	v := strings.TrimSpace(os.Getenv(key))
+	if v == "" {
+		return fallback
+	}
+	return v
+}
+
+func getInt(key string, fallback int) int {
+	raw := strings.TrimSpace(os.Getenv(key))
+	if raw == "" {
+		return fallback
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil {
+		return fallback
+	}
+	return n
+}
+

@@ -1,0 +1,221 @@
+package auth
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"math/big"
+	"regexp"
+	"strings"
+	"time"
+
+	"chatflow-backend/internal/config"
+	"chatflow-backend/internal/sms"
+	"chatflow-backend/internal/store"
+)
+
+type Service struct {
+	cfg       config.Config
+	users     *UserRepo
+	tokens    *TokenRepo
+	redis     store.Redis
+	smsSender sms.Sender
+}
+
+func NewService(cfg config.Config, users *UserRepo, tokens *TokenRepo, redis store.Redis, sender sms.Sender) *Service {
+	return &Service{
+		cfg:       cfg,
+		users:     users,
+		tokens:    tokens,
+		redis:     redis,
+		smsSender: sender,
+	}
+}
+
+func (s *Service) SendSms(ctx context.Context, phone string, ip string) (SendSmsResponse, error) {
+	p, err := normalizePhoneCN(phone)
+	if err != nil {
+		return SendSmsResponse{}, err
+	}
+
+	// IP 限流（窗口计数）
+	ipKey := fmt.Sprintf("sms:ip:%s", ip)
+	ipCount, err := s.redis.Incr(ctx, ipKey, time.Duration(s.cfg.SmsIPWindowSeconds)*time.Second)
+	if err != nil {
+		return SendSmsResponse{}, errors.New("系统繁忙，请稍后再试")
+	}
+	if int(ipCount) > s.cfg.SmsIPMaxSend {
+		return SendSmsResponse{}, errors.New("请求太频繁了，我们稍后再来～")
+	}
+
+	// 号码冷却
+	coolKey := fmt.Sprintf("sms:cooldown:%s", p)
+	exists, err := s.redis.Exists(ctx, coolKey)
+	if err != nil {
+		return SendSmsResponse{}, errors.New("系统繁忙，请稍后再试")
+	}
+	if exists {
+		return SendSmsResponse{
+			Success:           false,
+			RetryAfterSeconds: s.cfg.SmsCooldownSeconds,
+			Message:           "验证码发送太频繁，请稍后再试",
+		}, nil
+	}
+
+	code := randomDigits(6)
+	codeKey := fmt.Sprintf("sms:code:%s", p)
+
+	if err := s.redis.Set(ctx, codeKey, code, time.Duration(s.cfg.SmsCodeTTLSeconds)*time.Second); err != nil {
+		return SendSmsResponse{}, errors.New("系统繁忙，请稍后再试")
+	}
+	_ = s.redis.Set(ctx, coolKey, "1", time.Duration(s.cfg.SmsCooldownSeconds)*time.Second)
+
+	if err := s.smsSender.SendCode(ctx, p, code); err != nil {
+		return SendSmsResponse{}, errors.New("短信发送失败，请稍后再试")
+	}
+
+	return SendSmsResponse{
+		Success:           true,
+		RetryAfterSeconds: s.cfg.SmsCooldownSeconds,
+		Message:           "验证码已发送",
+	}, nil
+}
+
+func (s *Service) VerifySms(ctx context.Context, phone string, code string) (VerifySmsResponse, error) {
+	p, err := normalizePhoneCN(phone)
+	if err != nil {
+		return VerifySmsResponse{}, err
+	}
+	c := strings.TrimSpace(code)
+	if len(c) < 4 || len(c) > 6 {
+		return VerifySmsResponse{}, errors.New("验证码不正确")
+	}
+
+	codeKey := fmt.Sprintf("sms:code:%s", p)
+	expected, err := s.redis.Get(ctx, codeKey)
+	if err != nil || strings.TrimSpace(expected) == "" {
+		return VerifySmsResponse{}, errors.New("验证码错误或已过期")
+	}
+	if strings.TrimSpace(expected) != c {
+		return VerifySmsResponse{}, errors.New("验证码错误或已过期")
+	}
+	_ = s.redis.Del(ctx, codeKey)
+
+	userID, err := s.users.UpsertByPhone(ctx, p)
+	if err != nil {
+		return VerifySmsResponse{}, errors.New("登录失败，请稍后再试")
+	}
+
+	accessTTL := time.Duration(s.cfg.AccessTokenTTLMin) * time.Minute
+	refreshTTL := time.Duration(s.cfg.RefreshTokenTTLDays) * 24 * time.Hour
+
+	accessToken, expiresAt, err := s.tokens.NewAccessToken(userID, accessTTL)
+	if err != nil {
+		return VerifySmsResponse{}, errors.New("登录失败，请稍后再试")
+	}
+
+	refreshToken, refreshHash := newRefreshToken(s.cfg.JWTSecret)
+	if err := s.tokens.StoreRefreshToken(ctx, userID, refreshHash, time.Now().Add(refreshTTL)); err != nil {
+		return VerifySmsResponse{}, errors.New("登录失败，请稍后再试")
+	}
+
+	return VerifySmsResponse{
+		AccessToken:  accessToken,
+		RefreshToken: refreshToken,
+		UserID:       fmt.Sprintf("%d", userID),
+		ExpiresAt:    expiresAt.UTC(),
+	}, nil
+}
+
+func (s *Service) Refresh(ctx context.Context, refreshToken string) (RefreshResponse, error) {
+	rt := strings.TrimSpace(refreshToken)
+	if rt == "" {
+		return RefreshResponse{}, errors.New("refreshToken 不能为空")
+	}
+
+	hash := hashRefreshToken(s.cfg.JWTSecret, rt)
+	userID, ok, err := s.tokens.ValidateRefreshToken(ctx, hash)
+	if err != nil {
+		return RefreshResponse{}, errors.New("刷新失败，请稍后再试")
+	}
+	if !ok {
+		return RefreshResponse{}, errors.New("登录状态已失效，请重新登录")
+	}
+
+	// 旋转 refresh token：撤销旧 token，发新 token
+	if err := s.tokens.RevokeRefreshToken(ctx, hash); err != nil {
+		return RefreshResponse{}, errors.New("刷新失败，请稍后再试")
+	}
+
+	accessTTL := time.Duration(s.cfg.AccessTokenTTLMin) * time.Minute
+	refreshTTL := time.Duration(s.cfg.RefreshTokenTTLDays) * 24 * time.Hour
+
+	accessToken, expiresAt, err := s.tokens.NewAccessToken(userID, accessTTL)
+	if err != nil {
+		return RefreshResponse{}, errors.New("刷新失败，请稍后再试")
+	}
+
+	newRT, newHash := newRefreshToken(s.cfg.JWTSecret)
+	if err := s.tokens.StoreRefreshToken(ctx, userID, newHash, time.Now().Add(refreshTTL)); err != nil {
+		return RefreshResponse{}, errors.New("刷新失败，请稍后再试")
+	}
+
+	return RefreshResponse{
+		AccessToken:  accessToken,
+		RefreshToken: newRT,
+		ExpiresAt:    expiresAt.UTC(),
+	}, nil
+}
+
+func (s *Service) Logout(ctx context.Context, accessToken string, refreshToken string) error {
+	rt := strings.TrimSpace(refreshToken)
+	if rt == "" {
+		return errors.New("refreshToken 不能为空")
+	}
+	hash := hashRefreshToken(s.cfg.JWTSecret, rt)
+	_ = s.tokens.RevokeRefreshToken(ctx, hash)
+	_ = accessToken // MVP：不做 access token 黑名单
+	return nil
+}
+
+// ─── helpers ────────────────────────────────────────────────
+
+var cnPhoneRe = regexp.MustCompile(`^1\d{10}$`)
+
+func normalizePhoneCN(phone string) (string, error) {
+	p := strings.TrimSpace(phone)
+	p = strings.TrimPrefix(p, "+")
+	if strings.HasPrefix(p, "86") {
+		p = strings.TrimPrefix(p, "86")
+	}
+	p = strings.TrimSpace(p)
+	if !cnPhoneRe.MatchString(p) {
+		return "", errors.New("请输入正确的中国大陆手机号")
+	}
+	return p, nil
+}
+
+func randomDigits(n int) string {
+	max := big.NewInt(1)
+	for i := 0; i < n; i++ {
+		max.Mul(max, big.NewInt(10))
+	}
+	x, _ := rand.Int(rand.Reader, max)
+	format := fmt.Sprintf("%%0%dd", n)
+	return fmt.Sprintf(format, x.Int64())
+}
+
+func newRefreshToken(secret string) (string, string) {
+	b := make([]byte, 32)
+	_, _ = rand.Read(b)
+	token := hex.EncodeToString(b)
+	return token, hashRefreshToken(secret, token)
+}
+
+func hashRefreshToken(secret string, token string) string {
+	sum := sha256.Sum256([]byte(secret + ":" + token))
+	return hex.EncodeToString(sum[:])
+}
