@@ -30,6 +30,7 @@ class VoiceService extends ChangeNotifier {
   bool _isListening = false;
   bool _isInitializing = false;
   bool _isToggling = false;
+  bool _isRecoveringBusy = false;
   String _currentText = '';
   String _errorMessage = '';
   String _debugLastError = '';
@@ -40,6 +41,7 @@ class VoiceService extends ChangeNotifier {
   bool get isAvailable => _isAvailable;
   bool get isListening => _isListening;
   bool get isInitializing => _isInitializing;
+  bool get isRecoveringBusy => _isRecoveringBusy;
   String get currentText => _currentText;
   String get errorMessage => _errorMessage;
   int get celebrationNonce => _celebrationNonce;
@@ -58,6 +60,21 @@ class VoiceService extends ChangeNotifier {
         onStatus: _handleStatus,
         onError: _handleError,
       );
+
+      // 某些设备如果系统没有可用的语音识别服务，initialize 也可能返回 true，
+      // 但 locales 为空，后续 listen 会持续 busy/无结果。
+      if (_isAvailable) {
+        try {
+          final locales = await _speech.locales();
+          if (locales.isEmpty) {
+            _isAvailable = false;
+            _errorMessage =
+                '系统似乎没有可用的语音识别服务（locale 列表为空）。你可以在系统设置里启用/安装“语音识别/语音输入”服务后再试。';
+          }
+        } catch (_) {
+          // ignore
+        }
+      }
     } catch (e) {
       _isAvailable = false;
       _errorMessage = '初始化语音失败，请稍后再试';
@@ -81,6 +98,11 @@ class VoiceService extends ChangeNotifier {
   Future<void> startListening() async {
     if (_isToggling) return;
     if (_isListening) return;
+    if (_isRecoveringBusy) {
+      _errorMessage = '我在把麦克风从“忙碌”状态拉回来，稍等 1 秒再按一次～';
+      notifyListeners();
+      return;
+    }
 
     _isToggling = true;
     if (!_isAvailable) {
@@ -253,6 +275,13 @@ class VoiceService extends ChangeNotifier {
     _isListening = false;
     _lastSessionEndAt = DateTime.now();
     notifyListeners();
+
+    if (_isBusyError(_debugLastError)) {
+      _busyStreak++;
+      _recoverFromBusy();
+    } else {
+      _busyStreak = 0;
+    }
   }
 
   String _mapErrorToWarmMessage(String raw) {
@@ -352,5 +381,43 @@ class VoiceService extends ChangeNotifier {
       print('Speech recreate instance=$_speechInstance');
     }
     await init();
+  }
+
+  void _recoverFromBusy() {
+    if (_isRecoveringBusy) return;
+    _isRecoveringBusy = true;
+    notifyListeners();
+
+    Future<void>(() async {
+      try {
+        if (kDebugMode) {
+          // ignore: avoid_print
+          print('Speech busy recovery start (streak=$_busyStreak)');
+        }
+
+        // 给系统一点时间释放 recognizer
+        await Future.delayed(const Duration(milliseconds: 650));
+
+        if (_busyStreak >= 2) {
+          await _recreateSpeech();
+        } else {
+          await _forceResetRecognizer();
+        }
+        await _ensureFullyStopped();
+
+        if (kDebugMode) {
+          // ignore: avoid_print
+          print('Speech busy recovery done (available=$_isAvailable)');
+        }
+      } catch (e) {
+        if (kDebugMode) {
+          // ignore: avoid_print
+          print('Speech busy recovery error: $e');
+        }
+      } finally {
+        _isRecoveringBusy = false;
+        notifyListeners();
+      }
+    });
   }
 }
