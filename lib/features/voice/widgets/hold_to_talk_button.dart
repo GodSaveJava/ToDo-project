@@ -63,13 +63,11 @@ class _HoldToTalkButtonState extends ConsumerState<HoldToTalkButton>
           ),
         ),
         const SizedBox(height: 8),
-        GestureDetector(
-          onLongPressStart: (_) {
-            service.startListening();
-          },
-          onLongPressEnd: (_) {
-            service.stopListening();
-          },
+        Listener(
+          behavior: HitTestBehavior.opaque,
+          onPointerDown: (_) => service.startListening(),
+          onPointerUp: (_) => service.stopListening(),
+          onPointerCancel: (_) => service.cancelListening(),
           child: AnimatedBuilder(
             animation: _breath,
             builder: (context, _) {

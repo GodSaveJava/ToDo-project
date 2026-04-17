@@ -66,6 +66,15 @@ class VoiceService extends ChangeNotifier {
     }
   }
 
+  @override
+  void dispose() {
+    // 尽量释放系统识别器，避免下次进入仍然 busy
+    try {
+      _speech.cancel();
+    } catch (_) {}
+    super.dispose();
+  }
+
   // ===== 核心交互 =====
   Future<void> startListening() async {
     if (_isToggling) return;
@@ -198,6 +207,10 @@ class VoiceService extends ChangeNotifier {
 
   // ===== 插件回调 =====
   void _handleStatus(String status) {
+    if (kDebugMode) {
+      // ignore: avoid_print
+      print('Speech status: $status (isListening=${_speech.isListening})');
+    }
     if (status == 'listening') {
       _isListening = true;
       notifyListeners();
@@ -210,6 +223,10 @@ class VoiceService extends ChangeNotifier {
   void _handleError(dynamic error) {
     final raw = (error is String) ? error : (error?.errorMsg ?? "");
     _debugLastError = raw.toString();
+    if (kDebugMode) {
+      // ignore: avoid_print
+      print('Speech onError: $_debugLastError');
+    }
     _errorMessage = _mapErrorToWarmMessage(_debugLastError);
     _isListening = false;
     notifyListeners();
