@@ -137,6 +137,15 @@ class ChatController extends ChangeNotifier {
     notifyListeners();
   }
 
+  @override
+  void dispose() {
+    if (kDebugMode) {
+      // ignore: avoid_print
+      print('ChatController disposed');
+    }
+    super.dispose();
+  }
+
   // ─── 私有 ────────────────────────────────────────────────
 
   void _extractAndSuggestTasks() {

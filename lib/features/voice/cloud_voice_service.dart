@@ -187,9 +187,29 @@ class CloudVoiceService extends VoiceServiceBase {
       _isListening = false;
       notifyListeners();
 
-      onFinalText?.call(text);
-      _celebrationNonce++;
-      notifyListeners();
+      try {
+        if (!_auth.isAuthenticated) {
+          _errorMessage = '我听到了，但你刚好退出登录了～重新登录后我再帮你记下来。';
+          notifyListeners();
+          return;
+        }
+        onFinalText?.call(text);
+        _celebrationNonce++;
+        notifyListeners();
+      } catch (e) {
+        final raw = e.toString();
+        _debugLastError = raw;
+        if (raw.contains('ChatController was used after being disposed')) {
+          _errorMessage = '我刚刚识别到了：$text\n但聊天模块刚好在重启/切换账号～你再按一次我就能帮你记进聊天里。';
+        } else {
+          _errorMessage = '我刚刚识别到了：$text\n但写入聊天时出了点小问题，我们再试一次？';
+        }
+        notifyListeners();
+        if (kDebugMode) {
+          // ignore: avoid_print
+          print('CloudVoice onFinalText error: $e');
+        }
+      }
     } catch (e) {
       _debugLastError = e.toString();
       if (e is DioException && e.response?.statusCode == 401) {
