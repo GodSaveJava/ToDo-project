@@ -7,15 +7,7 @@ class AuthApi {
 
   final Dio _dio;
 
-  String get _baseUrl {
-    final configured = EnvConfig.authBaseUrl.trim();
-    if (configured.isNotEmpty) return configured;
-
-    // 默认走 adb reverse（真机/模拟器都可用）：
-    // `adb reverse tcp:8080 tcp:8080`
-    // 然后客户端访问 `127.0.0.1:8080` 即可命中电脑上的后端。
-    return 'http://127.0.0.1:8080';
-  }
+  String get _baseUrl => EnvConfig.backendBaseUrl;
 
   Future<SendSmsCodeResponse> sendSmsCode({required String phone}) async {
     final res = await _dio.post<Map<String, dynamic>>(

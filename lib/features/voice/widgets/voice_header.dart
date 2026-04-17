@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../voice_providers.dart';
-import '../voice_service.dart';
+import '../voice_service_base.dart';
 
 /// 顶部区域：头像 + 温柔状态文案
 class VoiceHeader extends ConsumerWidget {
@@ -75,7 +75,7 @@ class VoiceHeader extends ConsumerWidget {
   }
 
   static (String, Color) _resolveStatus({
-    required VoiceService service,
+    required VoiceServiceBase service,
     required bool textMode,
   }) {
     if (textMode) {

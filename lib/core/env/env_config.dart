@@ -10,6 +10,7 @@ class EnvConfig {
   static const _kLlmMode = 'LLM_MODE';
 
   static const _kAuthBaseUrl = 'AUTH_BASE_URL';
+  static const _kAsrMode = 'ASR_MODE';
 
   static bool _loaded = false;
 
@@ -72,6 +73,22 @@ class EnvConfig {
   /// Auth 后端地址（短信登录）
   static String get authBaseUrl {
     return (dotenv.maybeGet(_kAuthBaseUrl) ?? '').trim();
+  }
+
+  /// 后端基础地址（Auth/ASR 等共用）
+  static String get backendBaseUrl {
+    final configured = authBaseUrl.trim();
+    if (configured.isNotEmpty) return configured;
+
+    // 默认走 adb reverse（真机/模拟器都可用）：
+    // `adb reverse tcp:8080 tcp:8080`
+    return 'http://127.0.0.1:8080';
+  }
+
+  /// 语音识别模式：system / cloud
+  static String get asrMode {
+    final value = (dotenv.maybeGet(_kAsrMode) ?? '').trim().toLowerCase();
+    return value.isNotEmpty ? value : 'cloud';
   }
 
   static void assertProductionSafe() {

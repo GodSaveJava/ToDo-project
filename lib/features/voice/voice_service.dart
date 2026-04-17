@@ -1,12 +1,14 @@
 import 'package:flutter/foundation.dart';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
 
+import 'voice_service_base.dart';
+
 /// 语音交互核心逻辑
 ///
 /// 新增：[preferredLocale] 支持外部传入语言设置（来自 AppSettings.voiceLocale）
 /// 识别策略：preferredLocale > 设备中文 locale > 第一个可用 locale
-class VoiceService extends ChangeNotifier {
-  VoiceService({
+class SystemVoiceService extends VoiceServiceBase {
+  SystemVoiceService({
     this.preferredLocale,
     this.onFinalText,
   });
@@ -39,17 +41,25 @@ class VoiceService extends ChangeNotifier {
   int _busyStreak = 0;
   int _celebrationNonce = 0;
 
+  @override
   bool get isAvailable => _isAvailable;
+  @override
   bool get isListening => _isListening;
+  @override
   bool get isInitializing => _isInitializing;
   bool get isRecoveringBusy => _isRecoveringBusy;
   bool get isStarting => _isStarting;
+  @override
   String get currentText => _currentText;
+  @override
   String get errorMessage => _errorMessage;
+  @override
   int get celebrationNonce => _celebrationNonce;
+  @override
   String get debugLastError => _debugLastError;
 
   // ===== 生命周期：初始化 =====
+  @override
   Future<void> init() async {
     if (_isInitializing || _isAvailable) return;
 
@@ -97,6 +107,7 @@ class VoiceService extends ChangeNotifier {
   }
 
   // ===== 核心交互 =====
+  @override
   Future<void> startListening() async {
     if (_isToggling) return;
     if (_isListening) return;
@@ -170,6 +181,7 @@ class VoiceService extends ChangeNotifier {
     }
   }
 
+  @override
   Future<void> stopListening() async {
     if (_isToggling) return;
     _isToggling = true;
@@ -199,6 +211,7 @@ class VoiceService extends ChangeNotifier {
     notifyListeners();
   }
 
+  @override
   Future<void> cancelListening() async {
     if (_isToggling) return;
     _isToggling = true;
