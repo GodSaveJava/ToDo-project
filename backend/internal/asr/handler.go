@@ -2,9 +2,11 @@ package asr
 
 import (
 	"io"
+	"log"
 	"net/http"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"chatflow-backend/internal/auth"
 
@@ -21,6 +23,7 @@ func NewHandler(svc Service, tokenRepo *auth.TokenRepo) *Handler {
 }
 
 func (h *Handler) Transcribe(c *gin.Context) {
+	startAt := time.Now()
 	access := strings.TrimSpace(strings.TrimPrefix(c.GetHeader("Authorization"), "Bearer"))
 	if access == "" {
 		access = strings.TrimSpace(strings.TrimPrefix(c.GetHeader("Authorization"), "Bearer "))
@@ -73,16 +76,22 @@ func (h *Handler) Transcribe(c *gin.Context) {
 		return
 	}
 
-	res, err := h.svc.Transcribe(c.Request.Context(), TranscribeRequest{
+	req := TranscribeRequest{
 		UserID:     userID,
 		Audio:      data,
 		EngineType: engine,
 		Format:     format,
-	})
+	}
+
+	res, err := h.svc.Transcribe(c.Request.Context(), req)
 	if err != nil {
+		log.Printf("asr transcribe failed user=%d engine=%s format=%s bytes=%d dur=%s err=%v",
+			userID, req.EngineType, req.Format, len(req.Audio), time.Since(startAt), err)
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
 
+	log.Printf("asr transcribe ok user=%d engine=%s format=%s bytes=%d dur=%s requestId=%s textLen=%d",
+		userID, req.EngineType, req.Format, len(req.Audio), time.Since(startAt), res.RequestID, len(res.Text))
 	c.JSON(http.StatusOK, res)
 }

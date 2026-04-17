@@ -30,3 +30,17 @@ Context Hub 当前对本项目技术栈（Flutter / Dio / Gin / 腾讯云）覆�
 - 继续遵循“先 chub 再编码”的流程；
 - 当 chub 无命中时，必须明确记录官方来源并按官方文档实现；
 - 对“腾讯云 ASR / 短信”等高风险集成，后续会补充“官方来源链接 + 关键参数/限制”到本文件（避免团队口口相传）。
+
+### 本项目已采用的官方来源（补充）
+由于 chub 未覆盖腾讯云 ASR 的官方文档/SDK，本项目当前采用的依据如下（后续如有 chub 命中会以 chub 为准）：
+
+```text
+Tencent Cloud Speech SDK for Go（asr 包，FlashRecognizer 等）：
+https://pkg.go.dev/github.com/tencentcloud/tencentcloud-speech-sdk-go/asr
+
+腾讯云语音识别（WebSocket 实时识别参数示例，包含 engine_model_type/voice_format 等）：
+https://intl.cloud.tencent.com/document/api/1118/53937
+
+腾讯云语音识别 API PDF（包含 EngineModelType/VoiceFormat 支持列表等）：
+https://main.qcloudimg.com/raw/document/product/pdf/1093_35635_cn.pdf
+```
