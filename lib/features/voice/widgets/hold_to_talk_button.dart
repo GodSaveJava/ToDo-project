@@ -65,11 +65,7 @@ class _HoldToTalkButtonState extends ConsumerState<HoldToTalkButton>
         const SizedBox(height: 8),
         GestureDetector(
           onLongPressStart: (_) {
-            if (!service.isAvailable && !service.isInitializing) {
-              service.init();
-            } else {
-              service.startListening();
-            }
+            service.startListening();
           },
           onLongPressEnd: (_) {
             service.stopListening();

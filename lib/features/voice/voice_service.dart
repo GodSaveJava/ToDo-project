@@ -31,6 +31,7 @@ class VoiceService extends ChangeNotifier {
   bool _isInitializing = false;
   String _currentText = '';
   String _errorMessage = '';
+  String _debugLastError = '';
   int _celebrationNonce = 0;
 
   bool get isAvailable => _isAvailable;
@@ -39,6 +40,7 @@ class VoiceService extends ChangeNotifier {
   String get currentText => _currentText;
   String get errorMessage => _errorMessage;
   int get celebrationNonce => _celebrationNonce;
+  String get debugLastError => _debugLastError;
 
   // ===== 生命周期：初始化 =====
   Future<void> init() async {
@@ -65,7 +67,16 @@ class VoiceService extends ChangeNotifier {
 
   // ===== 核心交互 =====
   Future<void> startListening() async {
-    if (!_isAvailable || _isListening) return;
+    if (_isListening) return;
+
+    if (!_isAvailable) {
+      await init();
+      if (!_isAvailable) {
+        _errorMessage = '你的设备似乎暂时不支持语音识别，我们先用文字聊也可以～';
+        notifyListeners();
+        return;
+      }
+    }
 
     _currentText = '';
     _errorMessage = '';
@@ -73,6 +84,12 @@ class VoiceService extends ChangeNotifier {
 
     try {
       final locale = await _resolveLocale();
+
+      // 某些机型/系统容易出现 recognizer busy：先 cancel 一下再 listen 会更稳。
+      try {
+        await _speech.cancel();
+      } catch (_) {}
+
       await _speech.listen(
         onResult: (result) {
           _currentText = result.recognizedWords;
@@ -88,7 +105,9 @@ class VoiceService extends ChangeNotifier {
       _isListening = true;
       notifyListeners();
     } catch (e) {
-      _errorMessage = '开始聆听时出错了';
+      final raw = e.toString();
+      _debugLastError = raw;
+      _errorMessage = _mapErrorToWarmMessage(raw);
       if (kDebugMode) print('Speech listen error: $e');
       notifyListeners();
     }
@@ -161,7 +180,9 @@ class VoiceService extends ChangeNotifier {
   }
 
   void _handleError(dynamic error) {
-    _errorMessage = _mapErrorToWarmMessage((error is String) ? error : (error?.errorMsg ?? ""));
+    final raw = (error is String) ? error : (error?.errorMsg ?? "");
+    _debugLastError = raw.toString();
+    _errorMessage = _mapErrorToWarmMessage(_debugLastError);
     _isListening = false;
     notifyListeners();
   }
@@ -171,7 +192,9 @@ class VoiceService extends ChangeNotifier {
     if (s.contains('permission')) return '我想用一下麦克风～你可以去设置里把权限打开吗？';
     if (s.contains('network')) return '网络有点不稳，我们先深呼吸一下再试～';
     if (s.contains('error_speech_timeout') || s.contains('timeout')) return '我刚刚没听清～再说一遍也可以的';
-    if (s.contains('busy')) return '麦克风好像在忙～我们等一下再来';
+    if (s.contains('busy') || s.contains('recognizer_busy')) {
+      return '麦克风好像在忙～你松开再按一次试试？（如果还不行，可能是系统语音服务被占用）';
+    }
     if (raw.trim().isEmpty) return '刚刚有点小插曲，我们再试一次？';
     return '我这边有点卡住了：$raw';
   }
