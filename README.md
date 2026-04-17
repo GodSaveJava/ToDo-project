@@ -27,6 +27,9 @@
 # Auth 后端地址
 AUTH_BASE_URL=http://127.0.0.1:8080
 
+# 语音识别模式：cloud（推荐，走后端云端 ASR）/ system（走手机系统语音识别）
+ASR_MODE=cloud
+
 # LLM 目前默认用 fake（不需要 key）
 LLM_MODE=fake
 
