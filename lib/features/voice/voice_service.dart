@@ -31,6 +31,7 @@ class VoiceService extends ChangeNotifier {
   bool _isInitializing = false;
   bool _isToggling = false;
   bool _isRecoveringBusy = false;
+  bool _isStarting = false;
   String _currentText = '';
   String _errorMessage = '';
   String _debugLastError = '';
@@ -42,6 +43,7 @@ class VoiceService extends ChangeNotifier {
   bool get isListening => _isListening;
   bool get isInitializing => _isInitializing;
   bool get isRecoveringBusy => _isRecoveringBusy;
+  bool get isStarting => _isStarting;
   String get currentText => _currentText;
   String get errorMessage => _errorMessage;
   int get celebrationNonce => _celebrationNonce;
@@ -98,6 +100,7 @@ class VoiceService extends ChangeNotifier {
   Future<void> startListening() async {
     if (_isToggling) return;
     if (_isListening) return;
+    if (_isStarting) return;
     if (_isRecoveringBusy) {
       _errorMessage = '我在把麦克风从“忙碌”状态拉回来，稍等 1 秒再按一次～';
       notifyListeners();
@@ -125,7 +128,10 @@ class VoiceService extends ChangeNotifier {
       final locale = await _resolveLocale();
 
       await _startListen(localeId: locale);
-      _isListening = true;
+      // 注意：不要在这里把 _isListening 设为 true。
+      // speech_to_text 的 listen() 返回很快，但底层 recognizer 可能还没进入 listening，
+      // 如果用户立刻松手调用 stop()，部分机型会进入 busy。
+      _isStarting = true;
       _busyStreak = 0;
       notifyListeners();
     } catch (e) {
@@ -146,7 +152,7 @@ class VoiceService extends ChangeNotifier {
           await _respectCooldown();
           final locale = await _resolveLocale();
           await _startListen(localeId: locale);
-          _isListening = true;
+          _isStarting = true;
           notifyListeners();
           return;
         } catch (e2) {
@@ -168,17 +174,25 @@ class VoiceService extends ChangeNotifier {
     if (_isToggling) return;
     _isToggling = true;
 
-    final shouldStop = _isListening || _speech.isListening;
-    if (shouldStop) {
+    // 仅当底层 recognizer 已经真的在 listening 时才 stop；
+    // 如果仍处于“刚发起但未进入 listening”的 starting 阶段，使用 cancel 更安全。
+    if (_speech.isListening) {
       try {
         // stop 会触发最终结果回调；不要再紧跟 cancel（部分机型会更容易 busy）
         await _speech.stop();
       } catch (e) {
         if (kDebugMode) print('Speech stop error: $e');
       }
+    } else if (_isStarting) {
+      try {
+        await _speech.cancel();
+      } catch (e) {
+        if (kDebugMode) print('Speech cancel(starting) error: $e');
+      }
     }
 
     _isListening = false;
+    _isStarting = false;
     _finalizeCurrentText();
     _lastSessionEndAt = DateTime.now();
     _isToggling = false;
@@ -189,7 +203,7 @@ class VoiceService extends ChangeNotifier {
     if (_isToggling) return;
     _isToggling = true;
 
-    final shouldCancel = _isListening || _speech.isListening;
+    final shouldCancel = _isListening || _isStarting || _speech.isListening;
     if (shouldCancel) {
       try {
         await _speech.cancel();
@@ -199,6 +213,7 @@ class VoiceService extends ChangeNotifier {
     }
 
     _isListening = false;
+    _isStarting = false;
     _currentText = '';
     _lastSessionEndAt = DateTime.now();
     _isToggling = false;
@@ -251,14 +266,17 @@ class VoiceService extends ChangeNotifier {
       print('Speech status: $status (isListening=${_speech.isListening})');
     }
     if (status == 'listening') {
+      _isStarting = false;
       _isListening = true;
       notifyListeners();
     } else if (status == 'notListening') {
       _isListening = false;
+      _isStarting = false;
       _lastSessionEndAt = DateTime.now();
       notifyListeners();
     } else if (status == 'done') {
       _isListening = false;
+      _isStarting = false;
       _lastSessionEndAt = DateTime.now();
       notifyListeners();
     }
@@ -273,6 +291,7 @@ class VoiceService extends ChangeNotifier {
     }
     _errorMessage = _mapErrorToWarmMessage(_debugLastError);
     _isListening = false;
+    _isStarting = false;
     _lastSessionEndAt = DateTime.now();
     notifyListeners();
 
