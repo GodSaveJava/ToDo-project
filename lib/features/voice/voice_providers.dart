@@ -9,7 +9,6 @@ import 'voice_service.dart';
 import 'voice_service_base.dart';
 
 final voiceServiceProvider = ChangeNotifierProvider<VoiceServiceBase>((ref) {
-  final chat = ref.read(chatControllerProvider);
   final settings = ref.read(settingsControllerProvider);
   final auth = ref.read(authControllerProvider);
 
@@ -18,6 +17,7 @@ final voiceServiceProvider = ChangeNotifierProvider<VoiceServiceBase>((ref) {
       ? SystemVoiceService(
           preferredLocale: settings.settings.voiceLocale,
           onFinalText: (text) {
+            final chat = ref.read(chatControllerProvider);
             chat.addUserMessage(text);
             chat.requestAiReply();
           },
@@ -26,6 +26,7 @@ final voiceServiceProvider = ChangeNotifierProvider<VoiceServiceBase>((ref) {
           authController: auth,
           preferredLocale: settings.settings.voiceLocale,
           onFinalText: (text) {
+            final chat = ref.read(chatControllerProvider);
             chat.addUserMessage(text);
             chat.requestAiReply();
           },
