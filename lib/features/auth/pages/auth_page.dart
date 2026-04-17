@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/theme/app_tokens.dart';
@@ -50,6 +51,10 @@ class _AuthPageState extends ConsumerState<AuthPage> {
       _toast('请输入手机号');
       return;
     }
+    if (phone.length != 11) {
+      _toast('请输入 11 位手机号');
+      return;
+    }
     if (!_agreed) {
       _toast('请先勾选同意服务协议与隐私政策');
       return;
@@ -64,6 +69,10 @@ class _AuthPageState extends ConsumerState<AuthPage> {
     final code = _codeController.text.trim();
     if (phone.isEmpty) {
       _toast('请输入手机号');
+      return;
+    }
+    if (phone.length != 11) {
+      _toast('请输入 11 位手机号');
       return;
     }
     if (code.length < 4) {
@@ -137,6 +146,10 @@ class _AuthPageState extends ConsumerState<AuthPage> {
                               child: TextField(
                                 controller: _phoneController,
                                 keyboardType: TextInputType.phone,
+                                inputFormatters: [
+                                  FilteringTextInputFormatter.digitsOnly,
+                                  LengthLimitingTextInputFormatter(11),
+                                ],
                                 style: const TextStyle(color: Colors.white),
                                 decoration: InputDecoration(
                                   hintText: '请输入中国大陆手机号',
