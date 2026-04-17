@@ -130,4 +130,15 @@ class AuthController extends ChangeNotifier {
     _isSigningOut = false;
     notifyListeners();
   }
+
+  /// 仅清理本地登录态（不会请求后端）。
+  ///
+  /// 用于：后端重启（memory 模式）、JWT_SECRET 变更等导致 token 全部失效时，
+  /// 直接把用户带回登录页，避免持续 401。
+  Future<void> clearLocalSession() async {
+    _errorMessage = '';
+    await _secureStorage.clearSession();
+    _session = null;
+    notifyListeners();
+  }
 }

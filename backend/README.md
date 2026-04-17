@@ -12,6 +12,9 @@
 
 默认 `SMS_MODE=mock`：不会发真实短信，会把验证码打印到日志（便于联调）。
 
+> 注意：当 `STORAGE_MODE=memory` 时，后端重启会清空内存数据（包括 refresh token）。
+> 如果你在 App 里遇到 401（鉴权失败），通常需要重新登录获取新的 access token。
+
 ## 语音识别（ASR）
 后端提供 `POST /v1/asr/transcribe`：
 - 入参：`multipart/form-data`，字段：

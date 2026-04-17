@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:dio/dio.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
 
@@ -191,7 +192,14 @@ class CloudVoiceService extends VoiceServiceBase {
       notifyListeners();
     } catch (e) {
       _debugLastError = e.toString();
-      _errorMessage = '语音识别失败了，我们再试一次？';
+      if (e is DioException && e.response?.statusCode == 401) {
+        _errorMessage =
+            '登录态失效了（常见于后端重启/密钥变更）。我先帮你退出，你重新登录后再试～';
+        // 立刻清掉本地会话，回到登录页，避免用户一直撞 401。
+        await _auth.clearLocalSession();
+      } else {
+        _errorMessage = '语音识别失败了，我们再试一次？';
+      }
       _currentText = '';
       _isListening = false;
       notifyListeners();
