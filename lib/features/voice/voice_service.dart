@@ -321,9 +321,13 @@ class VoiceService extends ChangeNotifier {
         await _speech.stop();
       } catch (_) {}
     }
-    try {
-      await _speech.cancel();
-    } catch (_) {}
+    // 注意：部分机型在非必要时调用 cancel 反而更容易进入 busy。
+    // 仅在 busy 恢复/连续错误时才主动 cancel。
+    if (_isRecoveringBusy || _busyStreak > 0) {
+      try {
+        await _speech.cancel();
+      } catch (_) {}
+    }
   }
 
   Future<void> _startListen({required String? localeId}) async {
@@ -336,9 +340,11 @@ class VoiceService extends ChangeNotifier {
       listenFor: const Duration(seconds: 20),
       pauseFor: const Duration(seconds: 2),
       listenOptions: stt.SpeechListenOptions(
-        listenMode: stt.ListenMode.dictation,
+        // 某些机型对 dictation 支持不稳定，优先用系统默认模式
+        listenMode: stt.ListenMode.deviceDefault,
         partialResults: true,
-        cancelOnError: true,
+        // busy 错误时让我们自己做恢复；避免插件内部 cancel 导致“忙上加忙”
+        cancelOnError: false,
       ),
       localeId: localeId,
     );
