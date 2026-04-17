@@ -6,6 +6,9 @@
 .pub-cache/
 build/
 
+# Android tooling
+android/.kotlin/
+
 # IDE
 .idea/
 .vscode/
@@ -18,4 +21,7 @@ Thumbs.db
 .env
 .env.*
 !.env.example
+
+# Local audit outputs (generated)
+docs/.audit/
 

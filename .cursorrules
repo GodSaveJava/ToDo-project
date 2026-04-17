@@ -5,7 +5,12 @@
 
 编程规范（建议）：
 - 优先使用 Context Hub（chub）获取权威最新文档，减少“凭空写 API”。
-- 用法示例：`chub search flutter` / `chub get flutter --full`
+- 触发规则：只要是“新接入/修改外部 SDK / API”（ASR / SMS / 支付 / LLM 等），在写代码前必须：
+  1) `chub update`
+  2) `chub search <keyword>`（把关键字与搜索结果记录到 `docs/context_hub_audit.md`）
+  3) 若有结果：`chub get <docId> --full` 获取全文后再实现
+  4) 若无结果：在 `docs/context_hub_audit.md` 记录“无结果 + 采用的官方文档来源”，再继续
+- 用法示例：`chub search speech-to-text` / `chub get assemblyai/transcription --full`
 
 设计 vibe：
 - 温暖、哄人、像可靠朋友（不严厉、不冷冰冰）
