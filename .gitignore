@@ -17,4 +17,5 @@ Thumbs.db
 # Secrets (MUST NOT COMMIT)
 .env
 .env.*
+!.env.example
 
