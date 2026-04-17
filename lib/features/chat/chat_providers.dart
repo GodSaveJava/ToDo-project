@@ -8,6 +8,39 @@ import '../tasks/task_providers.dart';
 import 'chat_controller.dart';
 import 'chat_repository.dart';
 
+class ChatActions {
+  ChatActions(this._ref);
+
+  final Ref _ref;
+
+  void addUserMessageAndReply(String text) {
+    _withController((c) {
+      c.addUserMessage(text);
+      c.requestAiReply();
+    });
+  }
+
+  void _withController(void Function(ChatController c) fn) {
+    for (var attempt = 0; attempt < 2; attempt++) {
+      final controller = _ref.read(chatControllerProvider);
+      try {
+        fn(controller);
+        return;
+      } catch (e) {
+        final raw = e.toString();
+        final disposed = raw.contains('used after being disposed');
+        if (!disposed || attempt == 1) rethrow;
+        // 强制让 provider 重建后再试一次
+        _ref.invalidate(chatControllerProvider);
+      }
+    }
+  }
+}
+
+final chatActionsProvider = Provider<ChatActions>((ref) {
+  return ChatActions(ref);
+});
+
 final chatRepositoryProvider = Provider<ChatRepository>((ref) {
   final storage = ref.watch(localStorageProvider);
   final userId = ref.watch(currentUserIdProvider);

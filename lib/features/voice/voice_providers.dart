@@ -11,24 +11,21 @@ import 'voice_service_base.dart';
 final voiceServiceProvider = ChangeNotifierProvider<VoiceServiceBase>((ref) {
   final settings = ref.read(settingsControllerProvider);
   final auth = ref.read(authControllerProvider);
+  final chatActions = ref.read(chatActionsProvider);
 
   final String mode = EnvConfig.asrMode;
   final VoiceServiceBase service = mode == 'system'
       ? SystemVoiceService(
           preferredLocale: settings.settings.voiceLocale,
           onFinalText: (text) {
-            final chat = ref.read(chatControllerProvider);
-            chat.addUserMessage(text);
-            chat.requestAiReply();
+            chatActions.addUserMessageAndReply(text);
           },
         )
       : CloudVoiceService(
           authController: auth,
           preferredLocale: settings.settings.voiceLocale,
           onFinalText: (text) {
-            final chat = ref.read(chatControllerProvider);
-            chat.addUserMessage(text);
-            chat.requestAiReply();
+            chatActions.addUserMessageAndReply(text);
           },
         );
 
