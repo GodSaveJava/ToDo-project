@@ -199,8 +199,27 @@ class CloudVoiceService extends VoiceServiceBase {
       } catch (e) {
         final raw = e.toString();
         _debugLastError = raw;
-        if (raw.contains('ChatController was used after being disposed')) {
-          _errorMessage = '我刚刚识别到了：$text\n但聊天模块刚好在重启/切换账号～你再按一次我就能帮你记进聊天里。';
+        final isDisposed =
+            raw.contains('ChatController was used after being disposed');
+        if (isDisposed) {
+          // 轻量重试一次：有些情况下 ChatController 正在重建，稍等一下就能拿到新实例
+          await Future.delayed(const Duration(milliseconds: 180));
+          try {
+            if (_auth.isAuthenticated) {
+              onFinalText?.call(text);
+              _celebrationNonce++;
+              notifyListeners();
+              return;
+            }
+          } catch (e2) {
+            _debugLastError = e2.toString();
+            // fall through
+          }
+        }
+
+        if (isDisposed) {
+          _errorMessage =
+              '我刚刚识别到了：$text\n但聊天模块刚好在重启/切换账号～你再按一次我就能帮你记进聊天里。';
         } else {
           _errorMessage = '我刚刚识别到了：$text\n但写入聊天时出了点小问题，我们再试一次？';
         }
