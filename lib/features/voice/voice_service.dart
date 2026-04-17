@@ -29,6 +29,7 @@ class VoiceService extends ChangeNotifier {
   bool _isAvailable = false;
   bool _isListening = false;
   bool _isInitializing = false;
+  bool _isToggling = false;
   String _currentText = '';
   String _errorMessage = '';
   String _debugLastError = '';
@@ -67,12 +68,15 @@ class VoiceService extends ChangeNotifier {
 
   // ===== 核心交互 =====
   Future<void> startListening() async {
+    if (_isToggling) return;
     if (_isListening) return;
 
+    _isToggling = true;
     if (!_isAvailable) {
       await init();
       if (!_isAvailable) {
         _errorMessage = '你的设备似乎暂时不支持语音识别，我们先用文字聊也可以～';
+        _isToggling = false;
         notifyListeners();
         return;
       }
@@ -110,22 +114,46 @@ class VoiceService extends ChangeNotifier {
       _errorMessage = _mapErrorToWarmMessage(raw);
       if (kDebugMode) print('Speech listen error: $e');
       notifyListeners();
+    } finally {
+      _isToggling = false;
     }
   }
 
   Future<void> stopListening() async {
-    if (!_isListening) return;
-    await _speech.stop();
+    if (_isToggling) return;
+    _isToggling = true;
+
+    final shouldStop = _isListening || _speech.isListening;
+    if (shouldStop) {
+      try {
+        await _speech.stop();
+      } catch (e) {
+        if (kDebugMode) print('Speech stop error: $e');
+      }
+    }
+
     _isListening = false;
     _finalizeCurrentText();
+    _isToggling = false;
     notifyListeners();
   }
 
   Future<void> cancelListening() async {
-    if (!_isListening) return;
-    await _speech.cancel();
+    if (_isToggling) return;
+    _isToggling = true;
+
+    final shouldCancel = _isListening || _speech.isListening;
+    if (shouldCancel) {
+      try {
+        await _speech.cancel();
+      } catch (e) {
+        if (kDebugMode) print('Speech cancel error: $e');
+      }
+    }
+
     _isListening = false;
     _currentText = '';
+    _isToggling = false;
     notifyListeners();
   }
 
