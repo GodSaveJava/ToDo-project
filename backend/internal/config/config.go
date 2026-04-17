@@ -23,6 +23,8 @@ type Config struct {
 	JWTSecret            string
 	AccessTokenTTLMin    int
 	RefreshTokenTTLDays  int
+	AsrMode              string
+	TencentAsrAppID      string
 	SmsCooldownSeconds   int
 	SmsCodeTTLSeconds    int
 	SmsIPWindowSeconds   int
@@ -42,23 +44,25 @@ func Load() (Config, error) {
 	cfg := Config{
 		Port:                 getInt("PORT", 8080),
 		StorageMode:          strings.ToLower(strings.TrimSpace(getString("STORAGE_MODE", ""))),
-		MySQLDSN:              os.Getenv("MYSQL_DSN"),
-		RedisAddr:             os.Getenv("REDIS_ADDR"),
-		RedisPassword:         os.Getenv("REDIS_PASSWORD"),
-		RedisDB:               getInt("REDIS_DB", 0),
-		JWTSecret:             strings.TrimSpace(os.Getenv("JWT_SECRET")),
-		AccessTokenTTLMin:     getInt("ACCESS_TOKEN_TTL_MINUTES", 30),
-		RefreshTokenTTLDays:   getInt("REFRESH_TOKEN_TTL_DAYS", 30),
-		SmsCooldownSeconds:    getInt("SMS_COOLDOWN_SECONDS", 60),
-		SmsCodeTTLSeconds:     getInt("SMS_CODE_TTL_SECONDS", 300),
-		SmsIPWindowSeconds:    getInt("SMS_IP_WINDOW_SECONDS", 600),
-		SmsIPMaxSend:          getInt("SMS_IP_MAX_SEND", 10),
-		SmsMode:               strings.ToLower(strings.TrimSpace(getString("SMS_MODE", "mock"))),
-		TencentSecretID:       strings.TrimSpace(os.Getenv("TENCENT_SECRET_ID")),
-		TencentSecretKey:      strings.TrimSpace(os.Getenv("TENCENT_SECRET_KEY")),
-		TencentSmsSdkAppID:    strings.TrimSpace(os.Getenv("TENCENT_SMS_SDK_APP_ID")),
-		TencentSmsSignName:    strings.TrimSpace(os.Getenv("TENCENT_SMS_SIGN_NAME")),
-		TencentSmsTemplateID:  strings.TrimSpace(os.Getenv("TENCENT_SMS_TEMPLATE_ID")),
+		MySQLDSN:             os.Getenv("MYSQL_DSN"),
+		RedisAddr:            os.Getenv("REDIS_ADDR"),
+		RedisPassword:        os.Getenv("REDIS_PASSWORD"),
+		RedisDB:              getInt("REDIS_DB", 0),
+		JWTSecret:            strings.TrimSpace(os.Getenv("JWT_SECRET")),
+		AccessTokenTTLMin:    getInt("ACCESS_TOKEN_TTL_MINUTES", 30),
+		RefreshTokenTTLDays:  getInt("REFRESH_TOKEN_TTL_DAYS", 30),
+		AsrMode:              strings.ToLower(strings.TrimSpace(getString("ASR_MODE", "mock"))),
+		TencentAsrAppID:      strings.TrimSpace(os.Getenv("TENCENT_ASR_APP_ID")),
+		SmsCooldownSeconds:   getInt("SMS_COOLDOWN_SECONDS", 60),
+		SmsCodeTTLSeconds:    getInt("SMS_CODE_TTL_SECONDS", 300),
+		SmsIPWindowSeconds:   getInt("SMS_IP_WINDOW_SECONDS", 600),
+		SmsIPMaxSend:         getInt("SMS_IP_MAX_SEND", 10),
+		SmsMode:              strings.ToLower(strings.TrimSpace(getString("SMS_MODE", "mock"))),
+		TencentSecretID:      strings.TrimSpace(os.Getenv("TENCENT_SECRET_ID")),
+		TencentSecretKey:     strings.TrimSpace(os.Getenv("TENCENT_SECRET_KEY")),
+		TencentSmsSdkAppID:   strings.TrimSpace(os.Getenv("TENCENT_SMS_SDK_APP_ID")),
+		TencentSmsSignName:   strings.TrimSpace(os.Getenv("TENCENT_SMS_SIGN_NAME")),
+		TencentSmsTemplateID: strings.TrimSpace(os.Getenv("TENCENT_SMS_TEMPLATE_ID")),
 	}
 
 	if cfg.JWTSecret == "" {
@@ -82,6 +86,15 @@ func Load() (Config, error) {
 		}
 		if strings.TrimSpace(cfg.RedisAddr) == "" {
 			return Config{}, errors.New("REDIS_ADDR is required when STORAGE_MODE=mysql")
+		}
+	}
+
+	if cfg.AsrMode != "mock" && cfg.AsrMode != "tencent" {
+		return Config{}, errors.New("ASR_MODE must be mock or tencent")
+	}
+	if cfg.AsrMode == "tencent" {
+		if cfg.TencentSecretID == "" || cfg.TencentSecretKey == "" || cfg.TencentAsrAppID == "" {
+			return Config{}, errors.New("TENCENT_SECRET_ID/TENCENT_SECRET_KEY/TENCENT_ASR_APP_ID are required when ASR_MODE=tencent")
 		}
 	}
 

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 
+	"chatflow-backend/internal/asr"
 	"chatflow-backend/internal/auth"
 	"chatflow-backend/internal/config"
 	"chatflow-backend/internal/sms"
@@ -21,8 +22,8 @@ type Server struct {
 
 func New(cfg config.Config) (*Server, error) {
 	var (
-		kv          store.KV
-		userStore   auth.UserStore
+		kv           store.KV
+		userStore    auth.UserStore
 		refreshStore auth.RefreshTokenStore
 	)
 
@@ -56,6 +57,15 @@ func New(cfg config.Config) (*Server, error) {
 	authSvc := auth.NewService(cfg, userStore, tokenRepo, kv, smsSender)
 	authHandler := auth.NewHandler(authSvc)
 
+	var asrSvc asr.Service
+	switch cfg.AsrMode {
+	case "tencent":
+		asrSvc = asr.NewTencentFlashService(cfg)
+	default:
+		asrSvc = asr.NewMockService()
+	}
+	asrHandler := asr.NewHandler(asrSvc, tokenRepo)
+
 	r := gin.New()
 	r.Use(gin.Recovery())
 	r.Use(gin.Logger())
@@ -72,6 +82,11 @@ func New(cfg config.Config) (*Server, error) {
 			a.POST("/sms/verify", authHandler.VerifySms)
 			a.POST("/refresh", authHandler.Refresh)
 			a.POST("/logout", authHandler.Logout)
+		}
+
+		as := v1.Group("/asr")
+		{
+			as.POST("/transcribe", asrHandler.Transcribe)
 		}
 	}
 
