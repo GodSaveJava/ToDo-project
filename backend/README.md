@@ -12,6 +12,20 @@
 
 默认 `SMS_MODE=mock`：不会发真实短信，会把验证码打印到日志（便于联调）。
 
+## 语音识别（ASR）
+后端提供 `POST /v1/asr/transcribe`：
+- 入参：`multipart/form-data`，字段：
+  - `file`：音频文件
+  - `engineType`：可选，默认 `16k_zh`
+  - `format`：可选，默认从文件后缀推断（如 `wav`）
+- 鉴权：需要 `Authorization: Bearer <accessToken>`（复用短信登录拿到的 access token）
+
+模式：
+- `ASR_MODE=mock`（默认）：不调用腾讯云，直接返回固定转写，便于前端先跑通闭环
+- `ASR_MODE=tencent`：调用腾讯云语音识别（FlashRecognition），需要配置：
+  - `TENCENT_SECRET_ID` / `TENCENT_SECRET_KEY`
+  - `TENCENT_ASR_APP_ID`（腾讯云账号 AppID）
+
 ## 本地启动（推荐 Docker）
 1) 复制环境变量：
    - `cp .env.example .env`
