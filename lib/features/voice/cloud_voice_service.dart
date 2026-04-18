@@ -189,6 +189,7 @@ class CloudVoiceService extends VoiceServiceBase {
       if (p == null || p.isEmpty) {
         _errorMessage = '我刚刚没录到声音～再按住说一次也可以的。';
         _isListening = false;
+        _errorMessage = '我听到了，但你刚好退出登录了～重新登录后我再帮你记下来。';
         notifyListeners();
         return;
       }
@@ -364,11 +365,9 @@ class CloudVoiceService extends VoiceServiceBase {
       _handleWsMessage,
       onError: (Object e, StackTrace st) {
         _debugLastError = e.toString();
-        if (kDebugMode) {
-          // ignore: avoid_print
-          print('CloudVoice ws error: $e');
-        }
+        _debugLog('streaming ws error: $e');
         _errorMessage = '璇煶鏈嶅姟鏆傛椂涓嶇ǔ锛屾垜浠啀璇曚竴娆★紵';
+        _errorMessage = '语音服务暂时不稳，我们再试一次？';
         _stopStreamingIfAny(flush: false);
         notifyListeners();
       },
@@ -431,7 +430,7 @@ class CloudVoiceService extends VoiceServiceBase {
         // ignore: avoid_print
         print('CloudVoice pump error: $e');
       }
-      _errorMessage = '鎴戝垰鍒氬彂閫佽闊虫椂鏈夌偣灏忕粨宀涳紝鍐嶈瘯涓€娆★紵';
+      _errorMessage = '我刚刚发语音时有点小波动，我们再试一次？';
       _stopStreamingIfAny(flush: false);
       notifyListeners();
     }
@@ -528,7 +527,7 @@ class CloudVoiceService extends VoiceServiceBase {
       return;
     }
     if (type == 'error') {
-      _errorMessage = '鎴戝垰鍒氭病鍚竻锝炴崲涓娉曚篃鍙互鐨勩€?';
+      _errorMessage = '我这次没听清～换个说法也可以的。';
       _wsEnded = true;
       _wsReady = false;
       _closeReadFile();
@@ -545,6 +544,7 @@ class CloudVoiceService extends VoiceServiceBase {
       if (text.isEmpty) {
         _errorMessage = '鎴戣繖娆℃病鍚竻锝炴崲涓娉曚篃鍙互鐨勩€?';
         _currentText = '';
+        _errorMessage = '我这次没听清～换个说法也可以的。';
         _isListening = false;
         notifyListeners();
         return;
@@ -636,6 +636,12 @@ class CloudVoiceService extends VoiceServiceBase {
       port: u.hasPort ? u.port : null,
       path: path,
     ).toString();
+  }
+
+  void _debugLog(String msg) {
+    if (!kDebugMode) return;
+    // ignore: avoid_print
+    print('CloudVoice $msg');
   }
 }
 

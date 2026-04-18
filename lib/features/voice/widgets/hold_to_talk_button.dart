@@ -1,4 +1,5 @@
 import 'dart:math';
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -20,6 +21,9 @@ class _HoldToTalkButtonState extends ConsumerState<HoldToTalkButton>
   late final AnimationController _breathController;
   late final Animation<double> _breath;
 
+  DateTime? _pressStartAt;
+  Timer? _autoStopTimer;
+
   @override
   void initState() {
     super.initState();
@@ -27,11 +31,13 @@ class _HoldToTalkButtonState extends ConsumerState<HoldToTalkButton>
       vsync: this,
       duration: const Duration(milliseconds: 1100),
     );
-    _breath = CurvedAnimation(parent: _breathController, curve: Curves.easeInOut);
+    _breath =
+        CurvedAnimation(parent: _breathController, curve: Curves.easeInOut);
   }
 
   @override
   void dispose() {
+    _autoStopTimer?.cancel();
     _breathController.dispose();
     super.dispose();
   }
@@ -65,9 +71,35 @@ class _HoldToTalkButtonState extends ConsumerState<HoldToTalkButton>
         const SizedBox(height: 8),
         Listener(
           behavior: HitTestBehavior.opaque,
-          onPointerDown: (_) => service.startListening(),
-          onPointerUp: (_) => service.stopListening(),
-          onPointerCancel: (_) => service.cancelListening(),
+          onPointerDown: (_) {
+            _pressStartAt = DateTime.now();
+            _autoStopTimer?.cancel();
+            _autoStopTimer = Timer(const Duration(seconds: 25), () {
+              if (service.isListening) {
+                service.stopListening();
+              }
+            });
+            service.startListening();
+          },
+          onPointerUp: (_) {
+            _autoStopTimer?.cancel();
+            _autoStopTimer = null;
+            service.stopListening();
+          },
+          onPointerCancel: (_) {
+            // 华为/部分系统会在“长按拖拽增强”等场景触发 cancel；
+            // 对刚按下就 cancel 的情况做去抖，避免录音立刻结束。
+            final start = _pressStartAt;
+            if (start != null &&
+                DateTime.now().difference(start) <
+                    const Duration(milliseconds: 260)) {
+              return;
+            }
+            _autoStopTimer?.cancel();
+            _autoStopTimer = null;
+            // 尽量 salvage：用 stop 而不是 cancel，避免丢掉已录音片段
+            service.stopListening();
+          },
           child: AnimatedBuilder(
             animation: _breath,
             builder: (context, _) {
@@ -253,4 +285,3 @@ class _OrbitingSparksState extends State<_OrbitingSparks>
     );
   }
 }
-
