@@ -65,6 +65,7 @@ func New(cfg config.Config) (*Server, error) {
 		asrSvc = asr.NewMockService()
 	}
 	asrHandler := asr.NewHandler(asrSvc, tokenRepo)
+	asrStreamHandler := asr.NewStreamHandler(cfg, tokenRepo)
 
 	r := gin.New()
 	r.Use(gin.Recovery())
@@ -87,6 +88,7 @@ func New(cfg config.Config) (*Server, error) {
 		as := v1.Group("/asr")
 		{
 			as.POST("/transcribe", asrHandler.Transcribe)
+			as.GET("/stream", asrStreamHandler.Stream)
 		}
 	}
 
