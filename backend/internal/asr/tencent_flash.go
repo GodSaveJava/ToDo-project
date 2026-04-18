@@ -34,6 +34,15 @@ func (s *TencentFlashService) Transcribe(ctx context.Context, req TranscribeRequ
 		return TranscribeResult{}, err
 	}
 
+	audio := req.Audio
+	// 兼容：如果客户端传的是 wav（带 header），尽量提取 data chunk 后以 pcm 发送，提升识别稳定性。
+	if format == "wav" {
+		if pcm, ok := wavToPCM(audio); ok && len(pcm) > 0 {
+			audio = pcm
+			format = "pcm"
+		}
+	}
+
 	recognizer := speechasr.NewFlashRecognizer(s.appID, s.cred)
 
 	r := new(speechasr.FlashRecognitionRequest)
@@ -47,7 +56,7 @@ func (s *TencentFlashService) Transcribe(ctx context.Context, req TranscribeRequ
 	r.FirstChannelOnly = 1
 	r.WordInfo = 0
 
-	resp, err := recognizer.Recognize(r, req.Audio)
+	resp, err := recognizer.Recognize(r, audio)
 	if err != nil {
 		return TranscribeResult{}, err
 	}

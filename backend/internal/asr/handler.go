@@ -63,8 +63,10 @@ func (h *Handler) Transcribe(c *gin.Context) {
 		return
 	}
 
-	engine := strings.TrimSpace(c.PostForm("engineType"))
-	format := strings.TrimSpace(c.PostForm("format"))
+	engineRaw := strings.TrimSpace(c.PostForm("engineType"))
+	formatRaw := strings.TrimSpace(c.PostForm("format"))
+	engine := engineRaw
+	format := formatRaw
 	if format == "" {
 		ext := strings.ToLower(strings.TrimPrefix(filepath.Ext(file.Filename), "."))
 		format = ext
@@ -98,5 +100,7 @@ func (h *Handler) Transcribe(c *gin.Context) {
 		log.Printf("asr transcribe ok user=%d engine=%s format=%s bytes=%d dur=%s requestId=%s textLen=%d",
 			userID, req.EngineType, req.Format, len(req.Audio), time.Since(startAt), res.RequestID, len(res.Text))
 	}
+	log.Printf("asr request meta user=%d filename=%s engineRaw=%q formatRaw=%q",
+		userID, file.Filename, engineRaw, formatRaw)
 	c.JSON(http.StatusOK, res)
 }

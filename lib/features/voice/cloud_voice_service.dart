@@ -39,6 +39,7 @@ class CloudVoiceService extends VoiceServiceBase {
   int _celebrationNonce = 0;
 
   String? _currentPath;
+  DateTime? _recordStartAt;
 
   @override
   bool get isAvailable => _isAvailable;
@@ -121,6 +122,7 @@ class CloudVoiceService extends VoiceServiceBase {
         '${dir.path}${Platform.pathSeparator}voice_${DateTime.now().millisecondsSinceEpoch}.pcm',
       );
       _currentPath = file.path;
+      _recordStartAt = DateTime.now();
 
       const config = RecordConfig(
         // 腾讯云 FlashRecognition 官方示例使用 pcm；比 wav（带 header）更稳。
@@ -133,6 +135,7 @@ class CloudVoiceService extends VoiceServiceBase {
       _debugLastError = e.toString();
       _errorMessage = '开始录音失败，请稍后再试。';
       _isListening = false;
+      _recordStartAt = null;
       notifyListeners();
       if (kDebugMode) {
         // ignore: avoid_print
@@ -148,6 +151,8 @@ class CloudVoiceService extends VoiceServiceBase {
     try {
       final path = await _recorder.stop();
       final p = path ?? _currentPath;
+      final startAt = _recordStartAt;
+      _recordStartAt = null;
       if (p == null || p.isEmpty) {
         _errorMessage = '我刚刚没录到声音～再按住说一次也可以的。';
         _isListening = false;
@@ -161,6 +166,17 @@ class CloudVoiceService extends VoiceServiceBase {
         _isListening = false;
         notifyListeners();
         return;
+      }
+
+      if (startAt != null) {
+        final elapsed = DateTime.now().difference(startAt);
+        if (elapsed < const Duration(milliseconds: 900)) {
+          _errorMessage = '我听到了但有点太短啦～按住说 1 秒以上会更准哦。';
+          _currentText = '';
+          _isListening = false;
+          notifyListeners();
+          return;
+        }
       }
 
       _currentText = '正在识别…';
@@ -242,6 +258,7 @@ class CloudVoiceService extends VoiceServiceBase {
       }
       _currentText = '';
       _isListening = false;
+      _recordStartAt = null;
       notifyListeners();
       if (kDebugMode) {
         // ignore: avoid_print
