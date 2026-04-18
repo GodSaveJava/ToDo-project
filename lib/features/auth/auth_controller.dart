@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:dio/dio.dart';
 
 import 'auth_api.dart';
 import 'auth_secure_storage.dart';
@@ -46,24 +47,23 @@ class AuthController extends ChangeNotifier {
     notifyListeners();
 
     try {
-      _isSendingCode = false;
-      notifyListeners();
-
       final res = await _api.sendSmsCode(phone: phone);
       return AuthSendCodeResult(
         success: res.success,
         message: res.message ?? (res.success ? '验证码已发送' : '发送失败，请稍后再试'),
         retryAfterSeconds: res.retryAfterSeconds,
       );
-    } catch (_) {
-      _isSendingCode = false;
-      _errorMessage = '发送失败，请稍后再试';
+    } catch (e) {
+      _errorMessage = _readBackendError(e) ?? '发送失败，请稍后再试';
       notifyListeners();
       return const AuthSendCodeResult(
         success: false,
         message: '发送失败，请稍后再试',
         retryAfterSeconds: 60,
       );
+    } finally {
+      _isSendingCode = false;
+      notifyListeners();
     }
   }
 
@@ -94,14 +94,16 @@ class AuthController extends ChangeNotifier {
         message: '登录成功',
         session: session,
       );
-    } catch (_) {
-      _isVerifying = false;
-      _errorMessage = '验证码错误或已过期';
+    } catch (e) {
+      _errorMessage = _readBackendError(e) ?? '验证码错误或已过期';
       notifyListeners();
       return const AuthVerifyResult(
         success: false,
         message: '验证码错误或已过期',
       );
+    } finally {
+      _isVerifying = false;
+      notifyListeners();
     }
   }
 
@@ -140,5 +142,18 @@ class AuthController extends ChangeNotifier {
     await _secureStorage.clearSession();
     _session = null;
     notifyListeners();
+  }
+
+  String? _readBackendError(Object e) {
+    if (e is DioException) {
+      final data = e.response?.data;
+      if (data is Map<String, dynamic>) {
+        final msg = data['error']?.toString().trim();
+        if (msg != null && msg.isNotEmpty) return msg;
+      }
+      final msg = e.message?.trim();
+      if (msg != null && msg.isNotEmpty) return msg;
+    }
+    return null;
   }
 }
