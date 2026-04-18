@@ -91,7 +91,12 @@ func (h *Handler) Transcribe(c *gin.Context) {
 		return
 	}
 
-	log.Printf("asr transcribe ok user=%d engine=%s format=%s bytes=%d dur=%s requestId=%s textLen=%d",
-		userID, req.EngineType, req.Format, len(req.Audio), time.Since(startAt), res.RequestID, len(res.Text))
+	if strings.TrimSpace(res.Text) == "" {
+		log.Printf("asr transcribe empty user=%d engine=%s format=%s bytes=%d dur=%s requestId=%s",
+			userID, req.EngineType, req.Format, len(req.Audio), time.Since(startAt), res.RequestID)
+	} else {
+		log.Printf("asr transcribe ok user=%d engine=%s format=%s bytes=%d dur=%s requestId=%s textLen=%d",
+			userID, req.EngineType, req.Format, len(req.Audio), time.Since(startAt), res.RequestID, len(res.Text))
+	}
 	c.JSON(http.StatusOK, res)
 }

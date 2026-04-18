@@ -2,7 +2,6 @@ package asr
 
 import (
 	"context"
-	"fmt"
 	"strings"
 
 	"chatflow-backend/internal/config"
@@ -53,13 +52,25 @@ func (s *TencentFlashService) Transcribe(ctx context.Context, req TranscribeRequ
 		return TranscribeResult{}, err
 	}
 
-	var text string
-	if len(resp.FlashResult) > 0 {
-		text = strings.TrimSpace(resp.FlashResult[0].Text)
+	var parts []string
+	for _, ch := range resp.FlashResult {
+		if ch == nil {
+			continue
+		}
+		if t := strings.TrimSpace(ch.Text); t != "" {
+			parts = append(parts, t)
+			continue
+		}
+		for _, s := range ch.SentenceList {
+			if s == nil {
+				continue
+			}
+			if t := strings.TrimSpace(s.Text); t != "" {
+				parts = append(parts, t)
+			}
+		}
 	}
-	if text == "" {
-		return TranscribeResult{}, fmt.Errorf("empty transcription result")
-	}
+	text := strings.TrimSpace(strings.Join(parts, ""))
 
 	return TranscribeResult{
 		Text:      text,

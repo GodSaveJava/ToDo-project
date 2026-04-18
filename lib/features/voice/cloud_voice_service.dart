@@ -118,12 +118,13 @@ class CloudVoiceService extends VoiceServiceBase {
     try {
       final dir = await getTemporaryDirectory();
       final file = File(
-        '${dir.path}${Platform.pathSeparator}voice_${DateTime.now().millisecondsSinceEpoch}.wav',
+        '${dir.path}${Platform.pathSeparator}voice_${DateTime.now().millisecondsSinceEpoch}.pcm',
       );
       _currentPath = file.path;
 
       const config = RecordConfig(
-        encoder: AudioEncoder.wav,
+        // 腾讯云 FlashRecognition 官方示例使用 pcm；比 wav（带 header）更稳。
+        encoder: AudioEncoder.pcm16bits,
         sampleRate: 16000,
         numChannels: 1,
       );
@@ -171,7 +172,7 @@ class CloudVoiceService extends VoiceServiceBase {
         accessToken: accessToken,
         file: file,
         engineType: engineType,
-        format: 'wav',
+        format: 'pcm',
       );
 
       final text = res.text.trim();
