@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
 	"strings"
@@ -75,6 +76,8 @@ func (h *StreamHandler) Stream(c *gin.Context) {
 	}
 	defer h.releaseUserStream(userID)
 
+	requestID, _ := randomVoiceID()
+
 	conn, err := wsUpgrader.Upgrade(c.Writer, c.Request, nil)
 	if err != nil {
 		log.Printf("asr stream upgrade failed user=%d err=%v", userID, err)
@@ -87,18 +90,21 @@ func (h *StreamHandler) Stream(c *gin.Context) {
 
 	start, err := readStartMsg(conn)
 	if err != nil {
-		_ = writeJSON(conn, streamServerMsg{Type: "error", Code: 400, Message: "invalid start message"})
+		log.Printf("asr stream start msg invalid user=%d requestId=%s err=%v", userID, requestID, err)
+		_ = writeJSON(conn, streamServerMsg{Type: "error", Code: 400, Message: "invalid start message", RequestID: requestID})
 		return
 	}
 
 	engine := NormalizeEngineType(start.EngineType)
 	format, err := NormalizeFormat(start.Format)
 	if err != nil {
-		_ = writeJSON(conn, streamServerMsg{Type: "error", Code: 400, Message: err.Error()})
+		log.Printf("asr stream start msg invalid user=%d requestId=%s err=%v", userID, requestID, err)
+		_ = writeJSON(conn, streamServerMsg{Type: "error", Code: 400, Message: err.Error(), RequestID: requestID})
 		return
 	}
 	if format != "pcm" {
-		_ = writeJSON(conn, streamServerMsg{Type: "error", Code: 400, Message: "streaming only supports pcm"})
+		log.Printf("asr stream start msg invalid user=%d requestId=%s format=%s", userID, requestID, format)
+		_ = writeJSON(conn, streamServerMsg{Type: "error", Code: 400, Message: "streaming only supports pcm", RequestID: requestID})
 		return
 	}
 
@@ -106,12 +112,14 @@ func (h *StreamHandler) Stream(c *gin.Context) {
 	if voiceID == "" {
 		voiceID, err = randomVoiceID()
 		if err != nil {
-			_ = writeJSON(conn, streamServerMsg{Type: "error", Code: 500, Message: "generate voiceId failed"})
+			log.Printf("asr stream voiceId generate failed user=%d requestId=%s err=%v", userID, requestID, err)
+			_ = writeJSON(conn, streamServerMsg{Type: "error", Code: 500, Message: "generate voiceId failed", RequestID: requestID})
 			return
 		}
 	}
 	if len(voiceID) != 16 {
-		_ = writeJSON(conn, streamServerMsg{Type: "error", Code: 400, Message: "voiceId must be 16 chars"})
+		log.Printf("asr stream voiceId invalid user=%d requestId=%s voiceIdLen=%d", userID, requestID, len(voiceID))
+		_ = writeJSON(conn, streamServerMsg{Type: "error", Code: 400, Message: "voiceId must be 16 chars", RequestID: requestID})
 		return
 	}
 
@@ -120,7 +128,8 @@ func (h *StreamHandler) Stream(c *gin.Context) {
 		needVad = *start.NeedVad
 	}
 	if needVad != 0 && needVad != 1 {
-		_ = writeJSON(conn, streamServerMsg{Type: "error", Code: 400, Message: "needVad must be 0 or 1"})
+		log.Printf("asr stream needVad invalid user=%d requestId=%s needVad=%d", userID, requestID, needVad)
+		_ = writeJSON(conn, streamServerMsg{Type: "error", Code: 400, Message: "needVad must be 0 or 1", RequestID: requestID})
 		return
 	}
 
@@ -129,14 +138,24 @@ func (h *StreamHandler) Stream(c *gin.Context) {
 		filterPunc = *start.FilterPunc
 	}
 	if filterPunc < 0 || filterPunc > 2 {
-		_ = writeJSON(conn, streamServerMsg{Type: "error", Code: 400, Message: "filterPunc must be 0..2"})
+		log.Printf("asr stream filterPunc invalid user=%d requestId=%s filterPunc=%d", userID, requestID, filterPunc)
+		_ = writeJSON(conn, streamServerMsg{Type: "error", Code: 400, Message: "filterPunc must be 0..2", RequestID: requestID})
 		return
 	}
 
 	if strings.ToLower(strings.TrimSpace(h.cfg.AsrMode)) != "tencent" {
-		_ = writeJSON(conn, streamServerMsg{Type: "error", Code: 400, Message: "asr streaming requires ASR_MODE=tencent"})
+		log.Printf("asr stream disabled user=%d requestId=%s asrMode=%q", userID, requestID, h.cfg.AsrMode)
+		_ = writeJSON(conn, streamServerMsg{
+			Type:      "error",
+			Code:      400,
+			Message:   "asr streaming requires ASR_MODE=tencent",
+			VoiceID:   voiceID,
+			RequestID: requestID,
+		})
 		return
 	}
+
+	log.Printf("asr stream start user=%d requestId=%s engine=%s format=%s voiceId=%s needVad=%d filterPunc=%d", userID, requestID, engine, format, voiceID, needVad, filterPunc)
 
 	up, err := newTencentRealtimeConn(ctx, h.cfg, tencentRealtimeConfig{
 		EngineModelType: engine,
@@ -145,13 +164,13 @@ func (h *StreamHandler) Stream(c *gin.Context) {
 		FilterPunc:      filterPunc,
 	})
 	if err != nil {
-		log.Printf("asr stream upstream connect failed user=%d err=%v", userID, err)
-		_ = writeJSON(conn, streamServerMsg{Type: "error", Code: 502, Message: "connect upstream failed"})
+		log.Printf("asr stream upstream connect failed user=%d requestId=%s voiceId=%s err=%v", userID, requestID, voiceID, err)
+		_ = writeJSON(conn, streamServerMsg{Type: "error", Code: 502, Message: "connect upstream failed", VoiceID: voiceID, RequestID: requestID})
 		return
 	}
 	defer up.Close()
 
-	_ = writeJSON(conn, streamServerMsg{Type: "ready", VoiceID: voiceID})
+	_ = writeJSON(conn, streamServerMsg{Type: "ready", VoiceID: voiceID, RequestID: requestID})
 
 	frames := make(chan []byte, 64)
 	endSignal := make(chan struct{})
@@ -175,15 +194,15 @@ func (h *StreamHandler) Stream(c *gin.Context) {
 	select {
 	case err := <-readErr:
 		if err != nil && !errors.Is(err, context.Canceled) {
-			log.Printf("asr stream client read ended user=%d err=%v", userID, err)
+			log.Printf("asr stream client read ended user=%d requestId=%s voiceId=%s err=%v", userID, requestID, voiceID, err)
 		}
 	case err := <-sendErr:
 		if err != nil && !errors.Is(err, context.Canceled) {
-			log.Printf("asr stream upstream send ended user=%d err=%v", userID, err)
+			log.Printf("asr stream upstream send ended user=%d requestId=%s voiceId=%s err=%v", userID, requestID, voiceID, err)
 		}
 	case err := <-forwardErr:
 		if err != nil && !errors.Is(err, context.Canceled) {
-			log.Printf("asr stream upstream recv ended user=%d err=%v", userID, err)
+			log.Printf("asr stream upstream recv ended user=%d requestId=%s voiceId=%s err=%v", userID, requestID, voiceID, err)
 		}
 	case <-ctx.Done():
 	}
@@ -249,6 +268,7 @@ func readStartMsg(conn *websocket.Conn) (streamStartMsg, error) {
 	if strings.TrimSpace(msg.EngineType) == "" {
 		msg.EngineType = "16k_zh"
 	}
+	_ = conn.SetReadDeadline(time.Time{})
 	return msg, nil
 }
 
@@ -260,6 +280,8 @@ func readClientAudioLoop(
 	clientEnded *atomic.Bool,
 ) error {
 	defer close(frames)
+
+	_ = conn.SetReadDeadline(time.Time{})
 
 	// 安全：限制单次 read message 的最大体积（避免内存打爆）
 	conn.SetReadLimit(2 * 1024 * 1024)
@@ -320,13 +342,20 @@ func forwardTencentResults(ctx context.Context, up *tencentRealtimeConn, client 
 			return nil
 		}
 		if msg.Code != 0 {
+			upMsg := strings.TrimSpace(msg.Message)
+			if upMsg == "" {
+				upMsg = "upstream error"
+			}
+			if len(upMsg) > 200 {
+				upMsg = upMsg[:200]
+			}
 			_ = writeJSON(client, streamServerMsg{
 				Type:    "error",
 				Code:    msg.Code,
-				Message: "upstream error",
+				Message: fmt.Sprintf("upstream error: %s", upMsg),
 				VoiceID: msg.VoiceID,
 			})
-			return errors.New("upstream error")
+			return fmt.Errorf("upstream error code=%d message=%s", msg.Code, msg.Message)
 		}
 
 		if msg.Result != nil {
