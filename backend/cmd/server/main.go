@@ -12,6 +12,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("config load failed: %v", err)
 	}
+	log.Printf("config: storage=%s asr=%s sms=%s", cfg.StorageMode, cfg.AsrMode, cfg.SmsMode)
 
 	srv, err := server.New(cfg)
 	if err != nil {
@@ -23,4 +24,3 @@ func main() {
 		log.Fatalf("server run failed: %v", err)
 	}
 }
-

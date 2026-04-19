@@ -38,8 +38,10 @@ type Config struct {
 }
 
 func Load() (Config, error) {
-	// 允许没有 .env（比如容器环境），但本地建议放在 backend/.env
-	_ = godotenv.Load()
+	// 允许没有 .env（比如容器环境）。
+	// 为了降低本地开发踩坑成本：既支持从仓库根目录运行（./.env），也支持从 backend 目录运行（../.env 或 ./ .env）。
+	_ = godotenv.Load(".env")
+	_ = godotenv.Load("../.env")
 
 	cfg := Config{
 		Port:                 getInt("PORT", 8080),
