@@ -1,5 +1,5 @@
-import 'package:flutter/foundation.dart';
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 
 import 'auth_api.dart';
 import 'auth_secure_storage.dart';
@@ -39,9 +39,7 @@ class AuthController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<AuthSendCodeResult> sendSmsCode({
-    required String phone,
-  }) async {
+  Future<AuthSendCodeResult> sendSmsCode({required String phone}) async {
     _errorMessage = '';
     _isSendingCode = true;
     notifyListeners();
@@ -115,7 +113,6 @@ class AuthController extends ChangeNotifier {
     notifyListeners();
 
     final current = _session;
-
     if (current != null) {
       try {
         await _api.logout(
@@ -135,7 +132,7 @@ class AuthController extends ChangeNotifier {
 
   /// 仅清理本地登录态（不会请求后端）。
   ///
-  /// 用于：后端重启（memory 模式）、JWT_SECRET 变更等导致 token 全部失效时，
+  /// 用于：后端重启（memory 模式）/JWT_SECRET 变更等导致 token 失效时，
   /// 直接把用户带回登录页，避免持续 401。
   Future<void> clearLocalSession() async {
     _errorMessage = '';
@@ -146,6 +143,11 @@ class AuthController extends ChangeNotifier {
 
   String? _readBackendError(Object e) {
     if (e is DioException) {
+      if (e.type == DioExceptionType.connectionError ||
+          e.type == DioExceptionType.connectionTimeout) {
+        return '连接不到后端服务。请确认：后端已启动 + 已执行 adb reverse tcp:8080 tcp:8080。';
+      }
+
       final data = e.response?.data;
       if (data is Map<String, dynamic>) {
         final msg = data['error']?.toString().trim();

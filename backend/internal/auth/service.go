@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"log"
 	"math/big"
 	"regexp"
 	"strings"
@@ -74,6 +75,8 @@ func (s *Service) SendSms(ctx context.Context, phone string, ip string) (SendSms
 	_ = s.kv.Set(ctx, coolKey, "1", time.Duration(s.cfg.SmsCooldownSeconds)*time.Second)
 
 	if err := s.smsSender.SendCode(ctx, p, code); err != nil {
+		// 安全：不记录验证码，不记录完整手机号
+		log.Printf("sms send failed phoneLast4=%s err=%v", last4(p), err)
 		return SendSmsResponse{}, errors.New("短信发送失败，请稍后再试")
 	}
 
@@ -181,7 +184,7 @@ func (s *Service) Logout(ctx context.Context, accessToken string, refreshToken s
 	return nil
 }
 
-// ─── helpers ────────────────────────────────────────────────
+// ===== helpers =====
 
 var cnPhoneRe = regexp.MustCompile(`^1\d{10}$`)
 
@@ -218,4 +221,12 @@ func newRefreshToken(secret string) (string, string) {
 func hashRefreshToken(secret string, token string) string {
 	sum := sha256.Sum256([]byte(secret + ":" + token))
 	return hex.EncodeToString(sum[:])
+}
+
+func last4(phone string) string {
+	p := strings.TrimSpace(phone)
+	if len(p) <= 4 {
+		return p
+	}
+	return p[len(p)-4:]
 }
