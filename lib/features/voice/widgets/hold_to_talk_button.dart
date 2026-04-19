@@ -73,15 +73,22 @@ class _HoldToTalkButtonState extends ConsumerState<HoldToTalkButton>
           behavior: HitTestBehavior.opaque,
           onPointerDown: (_) {
             _pressStartAt = DateTime.now();
+            debugPrint(
+              'HoldToTalk DOWN listening=${service.isListening} at=${_pressStartAt!.toIso8601String()}',
+            );
             _autoStopTimer?.cancel();
             _autoStopTimer = Timer(const Duration(seconds: 25), () {
               if (service.isListening) {
+                debugPrint('HoldToTalk AUTO_STOP');
                 service.stopListening();
               }
             });
             service.startListening();
           },
           onPointerUp: (_) {
+            debugPrint(
+              'HoldToTalk UP deltaMs=${_pressStartAt == null ? -1 : DateTime.now().difference(_pressStartAt!).inMilliseconds}',
+            );
             _autoStopTimer?.cancel();
             _autoStopTimer = null;
             service.stopListening();
@@ -89,6 +96,9 @@ class _HoldToTalkButtonState extends ConsumerState<HoldToTalkButton>
           onPointerCancel: (_) {
             // 华为/部分系统会在“长按拖拽增强”等场景触发 cancel；
             // 对刚按下就 cancel 的情况做去抖，避免录音立刻结束。
+            debugPrint(
+              'HoldToTalk CANCEL deltaMs=${_pressStartAt == null ? -1 : DateTime.now().difference(_pressStartAt!).inMilliseconds}',
+            );
             final start = _pressStartAt;
             if (start != null &&
                 DateTime.now().difference(start) <

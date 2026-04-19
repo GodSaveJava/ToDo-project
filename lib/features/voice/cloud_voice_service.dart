@@ -122,6 +122,7 @@ class CloudVoiceService extends VoiceServiceBase {
     _errorMessage = '';
     _debugLastError = '';
     _latestResultText = '';
+    _debugLog('startListening auth=${_auth.isAuthenticated}');
 
     if (!_auth.isAuthenticated || _auth.session == null) {
       _errorMessage = '需要先登录后才能使用语音输入哦～';
@@ -157,6 +158,8 @@ class CloudVoiceService extends VoiceServiceBase {
         numChannels: 1,
       );
       await _recorder.start(config, path: file.path);
+      _debugLog(
+          'recorder started file=${file.uri.pathSegments.isNotEmpty ? file.uri.pathSegments.last : 'voice.pcm'}');
 
       if (_preferStreaming) {
         final ok = await _tryStartStreaming(file: file);
@@ -182,6 +185,7 @@ class CloudVoiceService extends VoiceServiceBase {
     if (!_isListening) return;
 
     try {
+      _debugLog('stopListening wsReady=$_wsReady');
       final path = await _recorder.stop();
       final p = path ?? _currentPath;
       final startAt = _recordStartAt;
@@ -204,6 +208,7 @@ class CloudVoiceService extends VoiceServiceBase {
 
       if (startAt != null) {
         final elapsed = DateTime.now().difference(startAt);
+        _debugLog('recorded ms=${elapsed.inMilliseconds}');
         if (elapsed < const Duration(milliseconds: 900)) {
           _errorMessage = '我听到了但有点太短啦～按住说 1 秒以上会更准哦。';
           _currentText = '';
@@ -224,6 +229,7 @@ class CloudVoiceService extends VoiceServiceBase {
         return;
       }
 
+      _debugLog('fallback HTTP bytes=${await file.length()}');
       final accessToken = _auth.session?.accessToken ?? '';
       final engineType = _resolveEngineType();
       final res = await _api.transcribe(
@@ -509,6 +515,7 @@ class CloudVoiceService extends VoiceServiceBase {
     }
     final type = (m['type'] ?? '').toString();
     if (type == 'ready') {
+      _debugLog('ws ready');
       _wsReady = true;
       final c = _wsReadyCompleter;
       if (c != null && !c.isCompleted) {
@@ -527,6 +534,7 @@ class CloudVoiceService extends VoiceServiceBase {
       return;
     }
     if (type == 'error') {
+      _debugLog('ws error from server');
       _errorMessage = '我这次没听清～换个说法也可以的。';
       _wsEnded = true;
       _wsReady = false;
