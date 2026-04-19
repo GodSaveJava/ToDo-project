@@ -375,6 +375,7 @@ class CloudVoiceService extends VoiceServiceBase {
         _errorMessage = '璇煶鏈嶅姟鏆傛椂涓嶇ǔ锛屾垜浠啀璇曚竴娆★紵';
         _errorMessage = '语音服务暂时不稳，我们再试一次？';
         _stopStreamingIfAny(flush: false);
+        _errorMessage = '语音服务暂时不稳，我们再试一次？';
         notifyListeners();
       },
       onDone: () {
@@ -544,6 +545,14 @@ class CloudVoiceService extends VoiceServiceBase {
       _wsReadyCompleter = null;
       _currentText = '';
       _isListening = false;
+      final code = m['code'];
+      final msg = (m['message'] ?? '').toString().trim();
+      _debugLastError = 'ws error code=$code message=$msg';
+      _debugLog(_debugLastError);
+      _errorMessage = '我这次没听清～换个说法也可以的。';
+      if (kDebugMode && (code != null || msg.isNotEmpty)) {
+        _errorMessage = '我这次没听清～换个说法也可以的。\n(调试：code=$code msg=$msg)';
+      }
       notifyListeners();
       return;
     }
@@ -554,6 +563,8 @@ class CloudVoiceService extends VoiceServiceBase {
         _currentText = '';
         _errorMessage = '我这次没听清～换个说法也可以的。';
         _isListening = false;
+        _errorMessage = '我这次没听清～换个说法也可以的。';
+        _errorMessage = '我听到了，但你刚好退出登录了～重新登录后我再帮你记下来。';
         notifyListeners();
         return;
       }
@@ -599,6 +610,12 @@ class CloudVoiceService extends VoiceServiceBase {
             '鎴戝垰鍒氳瘑鍒埌浜嗭細$text\n浣嗚亰澶╂ā鍧楀垰濂藉湪閲嶅惎/鍒囨崲璐﹀彿锝炰綘鍐嶆寜涓€娆℃垜灏辫兘甯綘璁拌繘鑱婂ぉ閲屻€?';
       } else {
         _errorMessage = '鎴戝垰鍒氳瘑鍒埌浜嗭細$text\n浣嗗啓鍏ヨ亰澶╂椂鍑轰簡鐐瑰皬闂锛屾垜浠啀璇曚竴娆★紵';
+      }
+      if (isDisposed) {
+        _errorMessage =
+            '我刚刚识别到了：$text\n但聊天模块刚好在重启/切换账号～你再按一次我就能帮你记进聊天里。';
+      } else {
+        _errorMessage = '我刚刚识别到了：$text\n但写入聊天时出了点小问题，我们再试一次？';
       }
       notifyListeners();
       if (kDebugMode) {
