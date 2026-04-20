@@ -370,7 +370,16 @@ func forwardTencentResults(ctx context.Context, up *tencentRealtimeConn, client 
 		}
 
 		if msg.Final == 1 {
-			_ = writeJSON(client, streamServerMsg{Type: "final", VoiceID: msg.VoiceID})
+			finalText := ""
+			if msg.Result != nil {
+				finalText = msg.Result.VoiceTextStr
+			}
+			_ = writeJSON(client, streamServerMsg{
+				Type:      "final",
+				Text:      finalText,
+				VoiceID:   msg.VoiceID,
+				RequestID: msg.MessageID,
+			})
 			_ = client.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(websocket.CloseNormalClosure, "done"), time.Now().Add(1*time.Second))
 			return nil
 		}

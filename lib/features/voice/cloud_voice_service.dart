@@ -39,6 +39,8 @@ class CloudVoiceService extends VoiceServiceBase {
   int _capturedBytes = 0;
   bool _wsReady = false;
   bool _wsEnded = false;
+  bool _finalDelivered = false;
+  Completer<void>? _finalDeliveredCompleter;
   Completer<void>? _wsReadyCompleter;
   String _latestResultText = '';
   final bool _preferStreaming = true;
@@ -90,7 +92,7 @@ class CloudVoiceService extends VoiceServiceBase {
       final ok = await _recorder.hasPermission();
       _isAvailable = ok;
       if (!ok) {
-        _errorMessage = '鎴戞兂鐢ㄤ竴涓嬮害鍏嬮锝炰綘鍙互鍘昏缃噷鎶婃潈闄愭墦寮€鍚楋紵';
+        _errorMessage = '我想用一下麦克风～你可以去系统设置里把麦克风权限打开吗？';
       }
     } catch (e) {
       _isAvailable = false;
@@ -142,6 +144,8 @@ class CloudVoiceService extends VoiceServiceBase {
     _currentText = '';
     _wsReady = false;
     _wsEnded = false;
+    _finalDelivered = false;
+    _finalDeliveredCompleter = Completer<void>();
     _buffer.clear();
     _capturedAudio.clear();
     _capturedBytes = 0;
@@ -151,7 +155,7 @@ class CloudVoiceService extends VoiceServiceBase {
       _recordStartAt = DateTime.now();
 
       const config = RecordConfig(
-        // 鑵捐浜?FlashRecognition 瀹樻柟绀轰緥浣跨敤 pcm锛涙瘮 wav锛堝甫 header锛夋洿绋炽€?
+        // Tencent FlashRecognition 示例通常使用 PCM；比 WAV（带 header）更直接。
         encoder: AudioEncoder.pcm16bits,
         sampleRate: 16000,
         numChannels: 1,
@@ -241,9 +245,12 @@ class CloudVoiceService extends VoiceServiceBase {
       notifyListeners();
 
       if (_ws != null && _wsReady) {
+        // 先取出录音数据作为兜底：如果流式最终结果没在超时内返回，就回退到 HTTP 一次性识别。
+        final fallbackBytes = _capturedAudio.takeBytes();
+        _capturedBytes = 0;
         _isListening = false;
         notifyListeners();
-        await _stopStreamingIfAny(flush: true);
+        await _stopStreamingIfAny(flush: true, httpFallbackBytes: fallbackBytes);
         return;
       }
 
@@ -349,10 +356,8 @@ class CloudVoiceService extends VoiceServiceBase {
       onError: (Object e, StackTrace st) {
         _debugLastError = e.toString();
         _debugLog('streaming ws error: $e');
-        _errorMessage = '鐠囶參鐓堕張宥呭閺嗗倹妞傛稉宥嚽旈敍灞惧灉娴狀剙鍟€鐠囨洑绔村▎鈽呯吹';
-        _errorMessage = '璇煶鏈嶅姟鏆傛椂涓嶇ǔ锛屾垜浠啀璇曚竴娆★紵';
         _stopStreamingIfAny(flush: false);
-        _errorMessage = '璇煶鏈嶅姟鏆傛椂涓嶇ǔ锛屾垜浠啀璇曚竴娆★紵';
+        _errorMessage = '语音服务连接不太稳定，我们再试一次？';
         notifyListeners();
       },
       onDone: () {
@@ -375,7 +380,7 @@ class CloudVoiceService extends VoiceServiceBase {
       await _wsReadyCompleter!.future
           .timeout(const Duration(milliseconds: 900));
     } catch (_) {
-      // 娌?ready锛氬彲鑳藉悗绔?缃戠粶闂锛屽洖閫€鍒?HTTP
+      // 没 ready：可能后端/网络问题，回退到 HTTP 一次性识别。
       return false;
     }
 
@@ -400,13 +405,16 @@ class CloudVoiceService extends VoiceServiceBase {
         // ignore: avoid_print
         print('CloudVoice pump error: $e');
       }
-      _errorMessage = '鎴戝垰鍒氬彂璇煶鏃舵湁鐐瑰皬娉㈠姩锛屾垜浠啀璇曚竴娆★紵';
+      _errorMessage = '刚才网络有点波动，语音识别中断了，我们再试一次？';
       _stopStreamingIfAny(flush: false);
       notifyListeners();
     }
   }
 
-  Future<void> _stopStreamingIfAny({required bool flush}) async {
+  Future<void> _stopStreamingIfAny({
+    required bool flush,
+    Uint8List? httpFallbackBytes,
+  }) async {
     _pumpTimer?.cancel();
     _pumpTimer = null;
 
@@ -415,6 +423,7 @@ class CloudVoiceService extends VoiceServiceBase {
       _closeWs();
       _buffer.clear();
       _wsReadyCompleter = null;
+      _finalDeliveredCompleter = null;
       return;
     }
 
@@ -424,10 +433,11 @@ class CloudVoiceService extends VoiceServiceBase {
       _closeWs();
       _buffer.clear();
       _wsReadyCompleter = null;
+      _finalDeliveredCompleter = null;
       return;
     }
 
-    // 鍙戦€佸墿浣欏抚锛堟寜 40ms 鑺傚锛岄伩鍏嶈秴閫熷鑷翠笂娓告姤閿欙級
+    // 发送剩余帧（按 40ms 节奏，避免超速导致上游报错）
     const frameBytes = 1280;
     int frames = 0;
     while (_buffer.length >= frameBytes && frames < 250) {
@@ -435,23 +445,93 @@ class CloudVoiceService extends VoiceServiceBase {
       frames++;
       await Future.delayed(const Duration(milliseconds: 40));
     }
+    // 尾巴不足一帧时补 0 发送，避免丢掉尾音
+    if (_buffer.length > 0) {
+      final tail = _buffer.popFront(_buffer.length);
+      final padded = Uint8List(frameBytes);
+      padded.setRange(0, tail.length, tail);
+      ws.add(padded);
+      ws.add(Uint8List(frameBytes));
+      await Future.delayed(const Duration(milliseconds: 80));
+    }
 
     try {
       ws.add(jsonEncode(<String, dynamic>{'type': 'end'}));
     } catch (_) {}
 
-    // 绛夊緟 final锛涜秴鏃跺氨寮哄埗鍏抽棴锛岄伩鍏嶈祫婧愭硠闇层€?
-    try {
-      await ws.done.timeout(const Duration(seconds: 6));
-    } catch (_) {
-      // timeout / already closed
+    // 等待“已提交最终文本”
+    final delivered = _finalDeliveredCompleter;
+    if (delivered != null && !_finalDelivered) {
+      try {
+        await delivered.future.timeout(const Duration(seconds: 7));
+      } catch (_) {}
     }
-    if (_ws != null) {
-      _wsEnded = true;
-      _closeWs();
-      _buffer.clear();
-      _wsReadyCompleter = null;
+
+    if (!_finalDelivered) {
+      // 兜底策略：优先用 HTTP 一次性识别（更准），其次用最后一次实时结果。
+      final accessToken = _auth.session?.accessToken ?? '';
+      final engineType = _resolveEngineType();
+      final bytes = httpFallbackBytes;
+      if (bytes != null && bytes.isNotEmpty && accessToken.trim().isNotEmpty) {
+        try {
+          _debugLog('stream final timeout -> fallback HTTP bytes=${bytes.length}');
+          final dir = await getTemporaryDirectory();
+          final file = File(
+            '${dir.path}${Platform.pathSeparator}voice_${DateTime.now().millisecondsSinceEpoch}.pcm',
+          );
+          await file.writeAsBytes(bytes, flush: true);
+          final res = await _api.transcribe(
+            accessToken: accessToken,
+            file: file,
+            engineType: engineType,
+            format: 'pcm',
+          );
+          final text = res.text.trim();
+          if (text.isNotEmpty) {
+            await _deliverFinalText(text);
+          } else {
+            final last = _latestResultText.trim();
+            if (last.isNotEmpty) {
+              await _deliverFinalText(last);
+            } else {
+              _errorMessage = '我这次没听清～换个说法也可以的。';
+              _currentText = '';
+              _isListening = false;
+              notifyListeners();
+            }
+          }
+        } catch (e) {
+          _debugLastError = e.toString();
+          final last = _latestResultText.trim();
+          if (last.isNotEmpty) {
+            await _deliverFinalText(last);
+          } else {
+            _errorMessage = '语音识别失败了，我们再试一次？';
+            _currentText = '';
+            _isListening = false;
+            notifyListeners();
+          }
+        }
+      } else {
+        final last = _latestResultText.trim();
+        if (last.isNotEmpty) {
+          await _deliverFinalText(last);
+        } else {
+          _errorMessage = '我这次没听清～换个说法也可以的。';
+          _currentText = '';
+          _isListening = false;
+          notifyListeners();
+        }
+      }
     }
+
+    // 最终清理：无论走到哪，都确保 socket/缓冲释放，避免“下一次按住”被占用。
+    _wsEnded = true;
+    _wsReady = false;
+    _closeWs();
+    _buffer.clear();
+    _wsReadyCompleter = null;
+    _finalDeliveredCompleter = null;
   }
 
   void _handleWsMessage(dynamic event) {
@@ -504,11 +584,15 @@ class CloudVoiceService extends VoiceServiceBase {
       return;
     }
     if (type == 'final') {
-      final text = _latestResultText.trim();
+      if (_finalDelivered) return;
+      final fromServer = (m['text'] ?? '').toString().trim();
+      final text = fromServer.isNotEmpty ? fromServer : _latestResultText.trim();
       if (text.isEmpty) {
         _errorMessage = '我这次没听清～换个说法也可以的。';
         _currentText = '';
         _isListening = false;
+        final c = _finalDeliveredCompleter;
+        if (c != null && !c.isCompleted) c.complete();
         notifyListeners();
         return;
       }
@@ -518,13 +602,19 @@ class CloudVoiceService extends VoiceServiceBase {
   }
 
   Future<void> _deliverFinalText(String text) async {
+    if (_finalDelivered) {
+      final c = _finalDeliveredCompleter;
+      if (c != null && !c.isCompleted) c.complete();
+      return;
+    }
     _currentText = '';
     _isListening = false;
     notifyListeners();
 
     try {
+      _finalDelivered = true;
       if (!_auth.isAuthenticated) {
-        _errorMessage = '閹存垵鎯夐崚棰佺啊閿涘奔绲炬担鐘插灠婵備粙鈧偓閸戣櫣娅ヨぐ鏇氱啊閿濈偤鍣搁弬鎵瑜版洖鎮楅幋鎴濆晙鐢啢缍樼拋棰佺瑓閺夈儯鈧?';
+        _errorMessage = '登录态失效了，我先帮你回到登录页～';
         notifyListeners();
         return;
       }
@@ -561,11 +651,14 @@ class CloudVoiceService extends VoiceServiceBase {
         print('CloudVoice onFinalText error: $e');
       }
     } finally {
+      final c = _finalDeliveredCompleter;
+      if (c != null && !c.isCompleted) c.complete();
       _wsEnded = true;
       _wsReady = false;
       _closeWs();
       _buffer.clear();
       _wsReadyCompleter = null;
+      _finalDeliveredCompleter = null;
     }
   }
 
