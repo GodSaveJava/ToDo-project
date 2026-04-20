@@ -75,6 +75,9 @@ func (s *Service) SendSms(ctx context.Context, phone string, ip string) (SendSms
 	_ = s.kv.Set(ctx, coolKey, "1", time.Duration(s.cfg.SmsCooldownSeconds)*time.Second)
 
 	if err := s.smsSender.SendCode(ctx, p, code); err != nil {
+		// 回滚：避免“短信没发出去但验证码/冷却已写入”，导致用户无法继续尝试。
+		_ = s.kv.Del(ctx, codeKey)
+		_ = s.kv.Del(ctx, coolKey)
 		// 安全：不记录验证码，不记录完整手机号
 		log.Printf("sms send failed phoneLast4=%s err=%v", last4(p), err)
 		return SendSmsResponse{}, errors.New("短信发送失败，请稍后再试")

@@ -132,6 +132,12 @@ func (s *TencentSender) SendCode(ctx context.Context, phone string, code string)
 	// 只做最小检查：如果 Response.Error 不为空则认为失败
 	var envelope struct {
 		Response struct {
+			RequestID     string `json:"RequestId"`
+			SendStatusSet []struct {
+				PhoneNumber string `json:"PhoneNumber"`
+				Code        string `json:"Code"`
+				Message     string `json:"Message"`
+			} `json:"SendStatusSet"`
 			Error *struct {
 				Code    string `json:"Code"`
 				Message string `json:"Message"`
@@ -143,6 +149,20 @@ func (s *TencentSender) SendCode(ctx context.Context, phone string, code string)
 	}
 	if envelope.Response.Error != nil && envelope.Response.Error.Code != "" {
 		return fmt.Errorf("tencent sms error %s: %s", envelope.Response.Error.Code, envelope.Response.Error.Message)
+	}
+	// 进一步检查 SendStatusSet，避免“HTTP 200 但短信投递失败”被误判为成功。
+	if len(envelope.Response.SendStatusSet) > 0 {
+		st := envelope.Response.SendStatusSet[0]
+		if st.Code != "" && st.Code != "Ok" {
+			msg := strings.TrimSpace(st.Message)
+			if msg == "" {
+				msg = "send failed"
+			}
+			if len(msg) > 200 {
+				msg = msg[:200]
+			}
+			return fmt.Errorf("tencent sms status %s: %s", st.Code, msg)
+		}
 	}
 
 	return nil
@@ -171,4 +191,3 @@ func normalizeE164CN(phone string) string {
 	}
 	return "+86" + p
 }
-
