@@ -14,6 +14,18 @@
 > 注意：当 `STORAGE_MODE=memory` 时，后端重启会清空内存数据（包含 refresh token）。  
 > 如果 App 遇到 401（鉴权失败），通常需要重新登录获取新 token。
 
+## 使用 MySQL + Redis（更接近生产）
+1) 安装并启动 Docker Desktop  
+2) 启动依赖（在 `D:\ToDo project\backend` 目录）：
+   - `docker compose up -d`
+3) 初始化建表（PowerShell）：
+   - `Get-Content .\migrations\001_init.sql -Raw | docker exec -i chatflow-mysql mysql -uroot -pchatflow chatflow`
+4) 配置 `.env`：
+   - `STORAGE_MODE=mysql`
+   - `MYSQL_DSN=...`
+   - `REDIS_ADDR=...`
+5) 启动后端：`go run ./cmd/server`
+
 ## 语音识别（ASR）
 后端提供：
 - `POST /v1/asr/transcribe`
@@ -39,4 +51,3 @@
 安全提示：
 - 不要把密钥、验证码、token、完整手机号提交到 git 或粘贴到聊天里（必要时只保留 last4）
 - 如果你怀疑密钥已泄露，请尽快在控制台轮换/禁用旧密钥
-

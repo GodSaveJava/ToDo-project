@@ -4,6 +4,8 @@ import (
 	"database/sql"
 	"fmt"
 	"net/http"
+	"strings"
+	"time"
 
 	"chatflow-backend/internal/asr"
 	"chatflow-backend/internal/auth"
@@ -32,6 +34,9 @@ func New(cfg config.Config) (*Server, error) {
 		if err != nil {
 			return nil, err
 		}
+		db.SetConnMaxLifetime(30 * time.Minute)
+		db.SetMaxOpenConns(10)
+		db.SetMaxIdleConns(10)
 		if err := db.Ping(); err != nil {
 			return nil, err
 		}
@@ -74,6 +79,24 @@ func New(cfg config.Config) (*Server, error) {
 	r := gin.New()
 	r.Use(gin.Recovery())
 	r.Use(gin.Logger())
+
+	// 安全：不要信任所有代理。默认仅信任本机回环（便于 adb reverse / 本地反代）。
+	// 如需在生产环境（例如 Nginx / SLB）中使用 X-Forwarded-For，请配置 TRUSTED_PROXIES。
+	if strings.EqualFold(strings.TrimSpace(cfg.TrustedProxiesRaw), "none") || strings.TrimSpace(cfg.TrustedProxiesRaw) == "" {
+		_ = r.SetTrustedProxies(nil) // disable trusted proxies feature
+	} else {
+		parts := strings.Split(cfg.TrustedProxiesRaw, ",")
+		out := make([]string, 0, len(parts))
+		for _, p := range parts {
+			p = strings.TrimSpace(p)
+			if p != "" {
+				out = append(out, p)
+			}
+		}
+		if err := r.SetTrustedProxies(out); err != nil {
+			return nil, err
+		}
+	}
 
 	r.GET("/healthz", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"ok": true})
