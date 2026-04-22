@@ -28,9 +28,9 @@
 ## 短信模式（SMS）
 模式：
 - `SMS_MODE=mock`：不发真实短信（可选 `SMS_MOCK_ECHO_CODE=1` 输出验证码到日志，仅限本机开发）
-- `SMS_MODE=aliyun`：阿里云短信（生产/联调）
+- `SMS_MODE=aliyun`：阿里云 PNVS 短信验证服务（SendSmsVerifyCode / CheckSmsVerifyCode）
 
-要发真实短信（阿里云）：
+要发真实短信（阿里云 PNVS）：
 - 设置 `SMS_MODE=aliyun`
 - 配置：
   - `ALIYUN_ACCESS_KEY_ID / ALIYUN_ACCESS_KEY_SECRET`
