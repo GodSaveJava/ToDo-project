@@ -40,7 +40,11 @@ func New(cfg config.Config) (*Server, error) {
 		if err := db.Ping(); err != nil {
 			return nil, err
 		}
-		kv = store.NewRedis(cfg)
+		redisKV, err := store.NewRedis(cfg)
+		if err != nil {
+			return nil, fmt.Errorf("redis connect failed: %w", err)
+		}
+		kv = redisKV
 		userStore = auth.NewMySQLUserStore(db)
 		refreshStore = auth.NewMySQLRefreshTokenStore(db)
 	} else {

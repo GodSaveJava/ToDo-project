@@ -13,7 +13,7 @@ type Redis struct {
 	Client *redis.Client
 }
 
-func NewRedis(cfg config.Config) Redis {
+func NewRedis(cfg config.Config) (Redis, error) {
 	c := redis.NewClient(&redis.Options{
 		Addr:         cfg.RedisAddr,
 		Password:     cfg.RedisPassword,
@@ -23,7 +23,13 @@ func NewRedis(cfg config.Config) Redis {
 		WriteTimeout: 3 * time.Second,
 		MaxRetries:   1,
 	})
-	return Redis{Client: c}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	if err := c.Ping(ctx).Err(); err != nil {
+		_ = c.Close()
+		return Redis{}, err
+	}
+	return Redis{Client: c}, nil
 }
 
 func (r Redis) Get(ctx context.Context, key string) (string, error) {
