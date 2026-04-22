@@ -37,6 +37,7 @@ type Config struct {
 	AliyunSmsSignName     string
 	AliyunSmsTemplateCode string
 	AliyunSmsRegion       string
+	AliyunPnvsSchemeName  string
 }
 
 func Load() (Config, error) {
@@ -69,6 +70,7 @@ func Load() (Config, error) {
 		AliyunSmsSignName:     strings.TrimSpace(os.Getenv("ALIYUN_SMS_SIGN_NAME")),
 		AliyunSmsTemplateCode: strings.TrimSpace(os.Getenv("ALIYUN_SMS_TEMPLATE_CODE")),
 		AliyunSmsRegion:       strings.TrimSpace(getString("ALIYUN_SMS_REGION", "cn-hangzhou")),
+		AliyunPnvsSchemeName:  strings.TrimSpace(os.Getenv("ALIYUN_PNVS_SCHEME_NAME")),
 	}
 
 	if cfg.JWTSecret == "" {

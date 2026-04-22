@@ -62,7 +62,7 @@ func NewAliyunSmsVerifySender(cfg config.Config) (*AliyunSmsVerifySender, error)
 		client:          c,
 		signName:        cfg.AliyunSmsSignName,
 		templateCode:    cfg.AliyunSmsTemplateCode,
-		schemeName:      "", // optional; use default scheme
+		schemeName:      strings.TrimSpace(cfg.AliyunPnvsSchemeName), // optional; use default scheme when empty
 		validTimeSec:    vt,
 		intervalSec:     iv,
 		duplicatePolicy: 1, // latest overwrites old by default
