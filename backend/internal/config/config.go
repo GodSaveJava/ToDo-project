@@ -43,8 +43,11 @@ type Config struct {
 func Load() (Config, error) {
 	// 允许没有 .env（比如容器环境）。
 	// 为了降低本地开发踩坑成本：既支持从仓库根目录运行（./.env），也支持从 backend 目录运行（../.env 或 ./ .env）。
-	_ = godotenv.Load(".env")
-	_ = godotenv.Load("../.env")
+	// 注意：godotenv.Load 不会覆盖已存在的进程环境变量。
+	// 为避免本机/CI 环境里残留的旧变量（例如 SMS_MODE=mock）导致 .env 无法生效，这里使用 Overload。
+	// 优先级：../.env < ./.env（当前目录的 .env 覆盖上级 .env）。
+	_ = godotenv.Overload("../.env")
+	_ = godotenv.Overload(".env")
 
 	cfg := Config{
 		Port:                  getInt("PORT", 8080),
