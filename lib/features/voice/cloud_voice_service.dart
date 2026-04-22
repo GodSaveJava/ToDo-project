@@ -40,6 +40,7 @@ class CloudVoiceService extends VoiceServiceBase {
   bool _wsReady = false;
   bool _wsEnded = false;
   bool _finalDelivered = false;
+  bool _isStopping = false;
   Completer<void>? _finalDeliveredCompleter;
   Completer<void>? _wsReadyCompleter;
   String _latestResultText = '';
@@ -124,6 +125,11 @@ class CloudVoiceService extends VoiceServiceBase {
   @override
   Future<void> startListening() async {
     if (_isListening) return;
+    if (_isStopping) {
+      _errorMessage = '我还在把上一段语音整理好～等一下下再按就行。';
+      notifyListeners();
+      return;
+    }
     _errorMessage = '';
     _debugLastError = '';
     _latestResultText = '';
@@ -210,6 +216,7 @@ class CloudVoiceService extends VoiceServiceBase {
   @override
   Future<void> stopListening() async {
     if (!_isListening) return;
+    _isStopping = true;
     try {
       _debugLog('stopListening wsReady=$_wsReady');
       await _recorder.stop();
@@ -251,6 +258,13 @@ class CloudVoiceService extends VoiceServiceBase {
         _isListening = false;
         notifyListeners();
         await _stopStreamingIfAny(flush: true, httpFallbackBytes: fallbackBytes);
+        // 双保险：如果上游没有发 final 且 HTTP 兜底也失败，但我们有实时结果，则至少写入最后一次结果。
+        if (!_finalDelivered) {
+          final last = _latestResultText.trim();
+          if (last.isNotEmpty) {
+            await _deliverFinalText(last);
+          }
+        }
         return;
       }
 
@@ -312,6 +326,7 @@ class CloudVoiceService extends VoiceServiceBase {
         print('CloudVoice stop/transcribe error: $e');
       }
     } finally {
+      _isStopping = false;
       _capturedAudio.clear();
       _capturedBytes = 0;
     }
@@ -628,6 +643,7 @@ class CloudVoiceService extends VoiceServiceBase {
         notifyListeners();
         return;
       }
+      _debugLog('deliverFinalText len=${text.length}');
       onFinalText?.call(text);
       _celebrationNonce++;
       notifyListeners();
