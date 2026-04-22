@@ -18,13 +18,20 @@
 1) 安装并启动 Docker Desktop  
 2) 启动依赖（在 `D:\ToDo project\backend` 目录）：
    - `docker compose up -d`
+   - 或者一键脚本：`powershell -ExecutionPolicy Bypass -File .\\scripts\\dev-up.ps1`
 3) 初始化建表（PowerShell）：
    - `Get-Content .\migrations\001_init.sql -Raw | docker exec -i chatflow-mysql mysql -uroot -pchatflow chatflow`
+   - 或者：`powershell -ExecutionPolicy Bypass -File .\\scripts\\migrate.ps1`
 4) 配置 `.env`：
    - `STORAGE_MODE=mysql`
    - `MYSQL_DSN=...`
    - `REDIS_ADDR=...`
 5) 启动后端：`go run ./cmd/server`
+
+常见排查：
+- `docker ps` 确认 `chatflow-mysql` / `chatflow-redis` 正在运行
+- `go run ./cmd/server` 启动时如果报 `redis connect failed`，通常是 Docker Desktop 未启动或端口被占用
+- Windows 开了系统代理时，`curl http://127.0.0.1:8080/healthz` 可能会走代理；建议设置 `NO_PROXY=localhost,127.0.0.1`
 
 ## 语音识别（ASR）
 后端提供：
