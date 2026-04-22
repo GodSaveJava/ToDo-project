@@ -46,10 +46,14 @@ func New(cfg config.Config) (*Server, error) {
 
 	tokenRepo := auth.NewTokenRepo(cfg.JWTSecret, refreshStore)
 
-	var smsSender sms.Sender
+	var smsSender sms.Verifier
 	switch cfg.SmsMode {
 	case "aliyun":
-		smsSender = sms.NewAliyunSender(cfg)
+		ali, err := sms.NewAliyunSmsVerifySender(cfg)
+		if err != nil {
+			return nil, err
+		}
+		smsSender = ali
 	default:
 		smsSender = sms.NewMockSender()
 	}

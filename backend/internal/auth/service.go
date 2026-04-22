@@ -23,10 +23,10 @@ type Service struct {
 	users     UserStore
 	tokens    *TokenRepo
 	kv        store.KV
-	smsSender sms.Sender
+	smsSender sms.Verifier
 }
 
-func NewService(cfg config.Config, users UserStore, tokens *TokenRepo, kv store.KV, sender sms.Sender) *Service {
+func NewService(cfg config.Config, users UserStore, tokens *TokenRepo, kv store.KV, sender sms.Verifier) *Service {
 	return &Service{
 		cfg:       cfg,
 		users:     users,
@@ -66,21 +66,28 @@ func (s *Service) SendSms(ctx context.Context, phone string, ip string) (SendSms
 		}, nil
 	}
 
-	code := randomDigits(6)
-	codeKey := fmt.Sprintf("sms:code:%s", p)
-
-	if err := s.kv.Set(ctx, codeKey, code, time.Duration(s.cfg.SmsCodeTTLSeconds)*time.Second); err != nil {
+	tokenKey := fmt.Sprintf("sms:token:%s", p)
+	// 先写冷却，避免并发重复发送；失败时会回滚。
+	if err := s.kv.Set(ctx, coolKey, "1", time.Duration(s.cfg.SmsCooldownSeconds)*time.Second); err != nil {
 		return SendSmsResponse{}, errors.New("系统繁忙，请稍后再试")
 	}
-	_ = s.kv.Set(ctx, coolKey, "1", time.Duration(s.cfg.SmsCooldownSeconds)*time.Second)
 
-	if err := s.smsSender.SendCode(ctx, p, code); err != nil {
-		// 回滚：避免“短信没发出去但验证码/冷却已写入”，导致用户无法继续尝试。
-		_ = s.kv.Del(ctx, codeKey)
+	token, err := s.smsSender.SendVerifyCode(ctx, p)
+	if err != nil {
+		_ = s.kv.Del(ctx, tokenKey)
 		_ = s.kv.Del(ctx, coolKey)
 		// 安全：不记录验证码，不记录完整手机号
 		log.Printf("sms send failed phoneLast4=%s err=%v", last4(p), err)
 		return SendSmsResponse{}, errors.New("短信发送失败，请稍后再试")
+	}
+	if strings.TrimSpace(token) == "" {
+		token = "sent"
+	}
+
+	if err := s.kv.Set(ctx, tokenKey, token, time.Duration(s.cfg.SmsCodeTTLSeconds)*time.Second); err != nil {
+		_ = s.kv.Del(ctx, tokenKey)
+		_ = s.kv.Del(ctx, coolKey)
+		return SendSmsResponse{}, errors.New("系统繁忙，请稍后再试")
 	}
 
 	return SendSmsResponse{
@@ -100,15 +107,19 @@ func (s *Service) VerifySms(ctx context.Context, phone string, code string) (Ver
 		return VerifySmsResponse{}, errors.New("验证码不正确")
 	}
 
-	codeKey := fmt.Sprintf("sms:code:%s", p)
-	expected, err := s.kv.Get(ctx, codeKey)
-	if err != nil || strings.TrimSpace(expected) == "" {
+	tokenKey := fmt.Sprintf("sms:token:%s", p)
+	token, err := s.kv.Get(ctx, tokenKey)
+	if err != nil || strings.TrimSpace(token) == "" {
 		return VerifySmsResponse{}, errors.New("验证码错误或已过期")
 	}
-	if strings.TrimSpace(expected) != c {
+	ok, err := s.smsSender.CheckVerifyCode(ctx, p, c, token)
+	if err != nil {
+		return VerifySmsResponse{}, errors.New("系统繁忙，请稍后再试")
+	}
+	if !ok {
 		return VerifySmsResponse{}, errors.New("验证码错误或已过期")
 	}
-	_ = s.kv.Del(ctx, codeKey)
+	_ = s.kv.Del(ctx, tokenKey)
 
 	userID, err := s.users.UpsertByPhone(ctx, p)
 	if err != nil {

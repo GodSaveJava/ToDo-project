@@ -10,22 +10,26 @@ import (
 	"chatflow-backend/internal/store"
 )
 
-type captureSender struct {
+type captureVerifier struct {
 	fail bool
 }
 
-func (s captureSender) SendCode(ctx context.Context, phone string, code string) error {
+func (v captureVerifier) SendVerifyCode(ctx context.Context, phone string) (string, error) {
 	_ = ctx
-	if s.fail {
-		return errors.New("send failed")
-	}
-	// 不记录 phone/code（测试不应泄露敏感信息）
 	_ = phone
-	_ = code
-	return nil
+	if v.fail {
+		return "", errors.New("send failed")
+	}
+	return "123456", nil
 }
 
-func newTestService(t *testing.T, senderFail bool) (*Service, *store.Memory, config.Config) {
+func (v captureVerifier) CheckVerifyCode(ctx context.Context, phone string, code string, token string) (bool, error) {
+	_ = ctx
+	_ = phone
+	return code == token, nil
+}
+
+func newTestService(t *testing.T, verifierFail bool) (*Service, *store.Memory, config.Config) {
 	t.Helper()
 	cfg := config.Config{
 		Port:                8080,
@@ -44,7 +48,7 @@ func newTestService(t *testing.T, senderFail bool) (*Service, *store.Memory, con
 	refresh := NewMemoryRefreshTokenStore()
 	tokens := NewTokenRepo(cfg.JWTSecret, refresh)
 
-	svc := NewService(cfg, users, tokens, kv, captureSender{fail: senderFail})
+	svc := NewService(cfg, users, tokens, kv, captureVerifier{fail: verifierFail})
 	return svc, kv, cfg
 }
 
@@ -82,7 +86,7 @@ func TestSendSms_CooldownBlocksSecondSend(t *testing.T) {
 	}
 }
 
-func TestSendSms_RollbackWhenSenderFails(t *testing.T) {
+func TestSendSms_RollbackWhenVerifierFails(t *testing.T) {
 	svc, kv, _ := newTestService(t, true)
 
 	_, err := svc.SendSms(context.Background(), "13622672470", "127.0.0.1")
@@ -95,13 +99,33 @@ func TestSendSms_RollbackWhenSenderFails(t *testing.T) {
 		t.Fatalf("normalizePhoneCN err=%v", err)
 	}
 
-	codeKey := "sms:code:" + p
+	tokenKey := "sms:token:" + p
 	coolKey := "sms:cooldown:" + p
 
-	if ok, _ := kv.Exists(context.Background(), codeKey); ok {
-		t.Fatalf("expected codeKey rolled back")
+	if ok, _ := kv.Exists(context.Background(), tokenKey); ok {
+		t.Fatalf("expected tokenKey rolled back")
 	}
 	if ok, _ := kv.Exists(context.Background(), coolKey); ok {
 		t.Fatalf("expected coolKey rolled back")
+	}
+}
+
+func TestVerifySms_UsesVerifierAndClearsToken(t *testing.T) {
+	svc, kv, _ := newTestService(t, false)
+
+	_, err := svc.SendSms(context.Background(), "13622672470", "127.0.0.1")
+	if err != nil {
+		t.Fatalf("send sms err=%v", err)
+	}
+
+	_, err = svc.VerifySms(context.Background(), "13622672470", "123456")
+	if err != nil {
+		t.Fatalf("verify err=%v", err)
+	}
+
+	p, _ := normalizePhoneCN("13622672470")
+	tokenKey := "sms:token:" + p
+	if ok, _ := kv.Exists(context.Background(), tokenKey); ok {
+		t.Fatalf("expected token cleared after verify")
 	}
 }
