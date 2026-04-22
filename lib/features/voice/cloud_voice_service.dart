@@ -264,7 +264,14 @@ class CloudVoiceService extends VoiceServiceBase {
       );
       await file.writeAsBytes(bytes, flush: true);
 
-      final accessToken = _auth.session?.accessToken ?? '';
+      final accessToken = await _auth.getValidAccessToken();
+      if (accessToken == null || accessToken.trim().isEmpty) {
+        _errorMessage = '需要先登录后才能使用语音输入哦～';
+        _currentText = '';
+        _isListening = false;
+        notifyListeners();
+        return;
+      }
       final engineType = _resolveEngineType();
       final res = await _api.transcribe(
         accessToken: accessToken,
@@ -331,8 +338,8 @@ class CloudVoiceService extends VoiceServiceBase {
   }
 
   Future<bool> _tryStartStreaming() async {
-    final accessToken = _auth.session?.accessToken ?? '';
-    if (accessToken.trim().isEmpty) return false;
+    final accessToken = await _auth.getValidAccessToken();
+    if (accessToken == null || accessToken.trim().isEmpty) return false;
 
     final wsUrl = _backendWsUrl('/v1/asr/stream');
     try {
@@ -469,10 +476,13 @@ class CloudVoiceService extends VoiceServiceBase {
 
     if (!_finalDelivered) {
       // 兜底策略：优先用 HTTP 一次性识别（更准），其次用最后一次实时结果。
-      final accessToken = _auth.session?.accessToken ?? '';
       final engineType = _resolveEngineType();
       final bytes = httpFallbackBytes;
-      if (bytes != null && bytes.isNotEmpty && accessToken.trim().isNotEmpty) {
+      final accessToken = await _auth.getValidAccessToken();
+      if (bytes != null &&
+          bytes.isNotEmpty &&
+          accessToken != null &&
+          accessToken.trim().isNotEmpty) {
         try {
           _debugLog('stream final timeout -> fallback HTTP bytes=${bytes.length}');
           final dir = await getTemporaryDirectory();

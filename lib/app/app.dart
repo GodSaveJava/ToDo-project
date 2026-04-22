@@ -5,10 +5,10 @@ import '../app/theme/app_tokens.dart';
 import '../features/auth/auth_providers.dart';
 import '../features/auth/pages/auth_page.dart';
 import '../features/chat/pages/chat_page.dart';
+import '../features/rewards/widgets/reward_overlay.dart';
 import '../features/settings/pages/settings_page.dart';
 import '../features/tasks/pages/tasks_page.dart';
 import '../features/voice/voice_screen.dart';
-import '../features/rewards/widgets/reward_overlay.dart';
 
 class ChatFlowApp extends StatelessWidget {
   const ChatFlowApp({super.key});
@@ -121,3 +121,4 @@ class _MainShellState extends State<_MainShell> {
     );
   }
 }
+

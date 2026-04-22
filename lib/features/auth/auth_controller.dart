@@ -22,6 +22,8 @@ class AuthController extends ChangeNotifier {
   bool _isSendingCode = false;
   bool _isVerifying = false;
   bool _isSigningOut = false;
+  bool _isRefreshing = false;
+  Future<AuthSession?>? _refreshingFuture;
   String _errorMessage = '';
 
   AuthSession? get session => _session;
@@ -30,6 +32,7 @@ class AuthController extends ChangeNotifier {
   bool get isSendingCode => _isSendingCode;
   bool get isVerifying => _isVerifying;
   bool get isSigningOut => _isSigningOut;
+  bool get isRefreshing => _isRefreshing;
   String get errorMessage => _errorMessage;
 
   Future<void> init() async {
@@ -37,6 +40,36 @@ class AuthController extends ChangeNotifier {
     _session = await _secureStorage.loadSession();
     _isInitialized = true;
     notifyListeners();
+  }
+
+  /// 获取一个“尽量有效”的 access token：若即将过期则自动 refresh。
+  ///
+  /// - 若 refresh 失败会清空本地会话（回到登录页），避免进入持续 401。
+  Future<String?> getValidAccessToken({
+    Duration minTtl = const Duration(seconds: 30),
+  }) async {
+    final current = _session;
+    if (current == null) return null;
+
+    final exp = current.expiresAt;
+    if (exp == null) {
+      // 没有 expiresAt 的旧会话：先直接用，遇到 401 再刷新/清理。
+      return current.accessToken;
+    }
+
+    final now = DateTime.now().toUtc();
+    if (now.isBefore(exp.toUtc().subtract(minTtl))) {
+      return current.accessToken;
+    }
+
+    final refreshed = await _refreshSession();
+    return refreshed?.accessToken;
+  }
+
+  /// 遇到 401 时可调用：强制 refresh 一次；失败则清本地会话。
+  Future<String?> refreshAccessToken() async {
+    final refreshed = await _refreshSession(force: true);
+    return refreshed?.accessToken;
   }
 
   Future<AuthSendCodeResult> sendSmsCode({required String phone}) async {
@@ -127,18 +160,64 @@ class AuthController extends ChangeNotifier {
     await _secureStorage.clearSession();
     _session = null;
     _isSigningOut = false;
+    _isRefreshing = false;
+    _refreshingFuture = null;
     notifyListeners();
   }
 
   /// 仅清理本地登录态（不会请求后端）。
   ///
-  /// 用于：后端重启（memory 模式）/JWT_SECRET 变更等导致 token 失效时，
+  /// 用于：后端重启（memory 模式）、JWT_SECRET 变更等导致 token 失效时，
   /// 直接把用户带回登录页，避免持续 401。
   Future<void> clearLocalSession() async {
     _errorMessage = '';
     await _secureStorage.clearSession();
     _session = null;
+    _isRefreshing = false;
+    _refreshingFuture = null;
     notifyListeners();
+  }
+
+  Future<AuthSession?> _refreshSession({bool force = false}) async {
+    final current = _session;
+    if (current == null) return null;
+
+    if (!force) {
+      final existing = _refreshingFuture;
+      if (existing != null) return existing;
+    }
+
+    _isRefreshing = true;
+    notifyListeners();
+
+    final fut = () async {
+      try {
+        final res = await _api.refresh(refreshToken: current.refreshToken);
+        final next = AuthSession(
+          accessToken: res.accessToken,
+          refreshToken: res.refreshToken,
+          userId: current.userId,
+          phone: current.phone,
+          expiresAt: res.expiresAt,
+        );
+        _session = next;
+        await _secureStorage.saveSession(next);
+        return next;
+      } catch (e) {
+        // refresh 失败：清空本地会话，避免持续 401
+        _errorMessage = _readBackendError(e) ?? '登录状态已失效，请重新登录';
+        await _secureStorage.clearSession();
+        _session = null;
+        return null;
+      } finally {
+        _isRefreshing = false;
+        _refreshingFuture = null;
+        notifyListeners();
+      }
+    }();
+
+    _refreshingFuture = fut;
+    return fut;
   }
 
   String? _readBackendError(Object e) {
@@ -159,3 +238,4 @@ class AuthController extends ChangeNotifier {
     return null;
   }
 }
+

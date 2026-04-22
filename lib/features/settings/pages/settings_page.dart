@@ -13,6 +13,7 @@ class SettingsPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final ctrl = ref.watch(settingsControllerProvider);
     final settings = ctrl.settings;
+    final auth = ref.watch(authControllerProvider);
 
     return Scaffold(
       backgroundColor: AppTokens.bg0,
@@ -27,21 +28,31 @@ class SettingsPage extends ConsumerWidget {
           const _SectionTitle('账号'),
           _Card(
             child: ListTile(
-              title: const Text('已登录', style: TextStyle(color: Colors.white)),
+              title: Text(
+                auth.isAuthenticated ? '已登录' : '未登录',
+                style: const TextStyle(color: Colors.white),
+              ),
               subtitle: Text(
-                ref.watch(authControllerProvider).session?.phone ?? '手机号已隐藏',
+                auth.session?.phone != null && auth.session!.phone!.trim().isNotEmpty
+                    ? _maskPhone(auth.session!.phone!)
+                    : '手机号已隐藏',
                 style: TextStyle(
                   color: Colors.white.withAlpha(128),
                   fontSize: 12,
                 ),
               ),
               trailing: TextButton(
-                onPressed: () async {
-                  // 先清理本地状态（避免未来做 userId key 后无法清理）
-                  await ref.read(settingsControllerProvider).resetToDefaults();
-                  await ref.read(authControllerProvider).signOut();
-                },
-                child: const Text('退出登录', style: TextStyle(color: AppTokens.accentPink)),
+                onPressed: auth.isAuthenticated
+                    ? () async {
+                        final ok = await _confirmSignOut(context);
+                        if (!ok) return;
+                        await ref.read(authControllerProvider).signOut();
+                      }
+                    : null,
+                child: Text(
+                  auth.isSigningOut ? '退出中…' : '退出登录',
+                  style: const TextStyle(color: AppTokens.accentPink),
+                ),
               ),
             ),
           ),
@@ -90,12 +101,20 @@ class SettingsPage extends ConsumerWidget {
                   ),
                   trailing: PopupMenuButton<String>(
                     color: AppTokens.bg1,
-                    onSelected: (v) =>
-                        ref.read(settingsControllerProvider).setVoiceLocale(v),
+                    onSelected: (v) => ref.read(settingsControllerProvider).setVoiceLocale(v),
                     itemBuilder: (context) => const [
-                      PopupMenuItem(value: 'auto', child: Text('自动', style: TextStyle(color: Colors.white))),
-                      PopupMenuItem(value: 'zh_CN', child: Text('中文（简体）', style: TextStyle(color: Colors.white))),
-                      PopupMenuItem(value: 'en_US', child: Text('English (US)', style: TextStyle(color: Colors.white))),
+                      PopupMenuItem(
+                        value: 'auto',
+                        child: Text('自动', style: TextStyle(color: Colors.white)),
+                      ),
+                      PopupMenuItem(
+                        value: 'zh_CN',
+                        child: Text('中文（简体）', style: TextStyle(color: Colors.white)),
+                      ),
+                      PopupMenuItem(
+                        value: 'en_US',
+                        child: Text('English (US)', style: TextStyle(color: Colors.white)),
+                      ),
                     ],
                     child: const Icon(Icons.language, color: Colors.white54),
                   ),
@@ -103,8 +122,7 @@ class SettingsPage extends ConsumerWidget {
                 const Divider(height: 1, color: Colors.white12),
                 SwitchListTile(
                   value: settings.enableTts,
-                  title:
-                      const Text('启用 AI 语音朗读', style: TextStyle(color: Colors.white)),
+                  title: const Text('启用 AI 语音朗读', style: TextStyle(color: Colors.white)),
                   subtitle: Text(
                     '开发中：后续接入 TTS',
                     style: TextStyle(
@@ -113,8 +131,7 @@ class SettingsPage extends ConsumerWidget {
                     ),
                   ),
                   activeThumbColor: AppTokens.accentBlue,
-                  onChanged: (v) =>
-                      ref.read(settingsControllerProvider).setEnableTts(v),
+                  onChanged: (v) => ref.read(settingsControllerProvider).setEnableTts(v),
                 ),
               ],
             ),
@@ -134,7 +151,8 @@ class SettingsPage extends ConsumerWidget {
                       max: 1,
                       divisions: 4,
                       activeColor: AppTokens.accentIndigo,
-                      onChanged: (v) => ref.read(settingsControllerProvider).setAnimationIntensity(v),
+                      onChanged: (v) =>
+                          ref.read(settingsControllerProvider).setAnimationIntensity(v),
                     ),
                   ),
                   const Text('高', style: TextStyle(color: Colors.white54)),
@@ -156,7 +174,14 @@ class _SectionTitle extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
-      child: Text(title, style: const TextStyle(color: Colors.white54, fontSize: 13, fontWeight: FontWeight.w600)),
+      child: Text(
+        title,
+        style: const TextStyle(
+          color: Colors.white54,
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
     );
   }
 }
@@ -186,3 +211,35 @@ String _localeLabel(String value) {
     _ => v,
   };
 }
+
+String _maskPhone(String phone) {
+  final p = phone.trim();
+  if (p.length < 7) return p;
+  return '${p.substring(0, 3)}****${p.substring(p.length - 4)}';
+}
+
+Future<bool> _confirmSignOut(BuildContext context) async {
+  final res = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      backgroundColor: AppTokens.bg1,
+      title: const Text('退出登录？', style: TextStyle(color: Colors.white)),
+      content: const Text(
+        '退出后需要重新获取验证码才能登录。',
+        style: TextStyle(color: Colors.white70),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(ctx).pop(false),
+          child: const Text('取消', style: TextStyle(color: Colors.white70)),
+        ),
+        TextButton(
+          onPressed: () => Navigator.of(ctx).pop(true),
+          child: const Text('退出登录', style: TextStyle(color: AppTokens.accentPink)),
+        ),
+      ],
+    ),
+  );
+  return res ?? false;
+}
+
