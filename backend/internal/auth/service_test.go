@@ -28,10 +28,10 @@ func (s captureSender) SendCode(ctx context.Context, phone string, code string) 
 func newTestService(t *testing.T, senderFail bool) (*Service, *store.Memory, config.Config) {
 	t.Helper()
 	cfg := config.Config{
-		Port:               8080,
-		StorageMode:        "memory",
-		JWTSecret:          "test-secret",
-		AccessTokenTTLMin:  30,
+		Port:                8080,
+		StorageMode:         "memory",
+		JWTSecret:           "test-secret",
+		AccessTokenTTLMin:   30,
 		RefreshTokenTTLDays: 30,
 		SmsCooldownSeconds:  2,
 		SmsCodeTTLSeconds:   60,
@@ -105,4 +105,3 @@ func TestSendSms_RollbackWhenSenderFails(t *testing.T) {
 		t.Fatalf("expected coolKey rolled back")
 	}
 }
-

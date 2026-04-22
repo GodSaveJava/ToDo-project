@@ -48,8 +48,8 @@ func New(cfg config.Config) (*Server, error) {
 
 	var smsSender sms.Sender
 	switch cfg.SmsMode {
-	case "tencent":
-		smsSender = sms.NewTencentSender(cfg)
+	case "aliyun":
+		smsSender = sms.NewAliyunSender(cfg)
 	default:
 		smsSender = sms.NewMockSender()
 	}

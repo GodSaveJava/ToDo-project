@@ -20,21 +20,23 @@ type Config struct {
 	RedisPassword string
 	RedisDB       int
 
-	JWTSecret            string
-	AccessTokenTTLMin    int
-	RefreshTokenTTLDays  int
-	AsrMode              string
-	TencentAsrAppID      string
-	SmsCooldownSeconds   int
-	SmsCodeTTLSeconds    int
-	SmsIPWindowSeconds   int
-	SmsIPMaxSend         int
-	SmsMode              string
-	TencentSecretID      string
-	TencentSecretKey     string
-	TencentSmsSdkAppID   string
-	TencentSmsSignName   string
-	TencentSmsTemplateID string
+	JWTSecret             string
+	AccessTokenTTLMin     int
+	RefreshTokenTTLDays   int
+	AsrMode               string
+	TencentAsrAppID       string
+	SmsCooldownSeconds    int
+	SmsCodeTTLSeconds     int
+	SmsIPWindowSeconds    int
+	SmsIPMaxSend          int
+	SmsMode               string
+	TencentSecretID       string
+	TencentSecretKey      string
+	AliyunAccessKeyID     string
+	AliyunAccessKeySecret string
+	AliyunSmsSignName     string
+	AliyunSmsTemplateCode string
+	AliyunSmsRegion       string
 }
 
 func Load() (Config, error) {
@@ -44,27 +46,29 @@ func Load() (Config, error) {
 	_ = godotenv.Load("../.env")
 
 	cfg := Config{
-		Port:                 getInt("PORT", 8080),
-		StorageMode:          strings.ToLower(strings.TrimSpace(getString("STORAGE_MODE", ""))),
-		MySQLDSN:             os.Getenv("MYSQL_DSN"),
-		RedisAddr:            os.Getenv("REDIS_ADDR"),
-		RedisPassword:        os.Getenv("REDIS_PASSWORD"),
-		RedisDB:              getInt("REDIS_DB", 0),
-		JWTSecret:            strings.TrimSpace(os.Getenv("JWT_SECRET")),
-		AccessTokenTTLMin:    getInt("ACCESS_TOKEN_TTL_MINUTES", 30),
-		RefreshTokenTTLDays:  getInt("REFRESH_TOKEN_TTL_DAYS", 30),
-		AsrMode:              strings.ToLower(strings.TrimSpace(getString("ASR_MODE", "mock"))),
-		TencentAsrAppID:      strings.TrimSpace(os.Getenv("TENCENT_ASR_APP_ID")),
-		SmsCooldownSeconds:   getInt("SMS_COOLDOWN_SECONDS", 60),
-		SmsCodeTTLSeconds:    getInt("SMS_CODE_TTL_SECONDS", 300),
-		SmsIPWindowSeconds:   getInt("SMS_IP_WINDOW_SECONDS", 600),
-		SmsIPMaxSend:         getInt("SMS_IP_MAX_SEND", 10),
-		SmsMode:              strings.ToLower(strings.TrimSpace(getString("SMS_MODE", "mock"))),
-		TencentSecretID:      strings.TrimSpace(os.Getenv("TENCENT_SECRET_ID")),
-		TencentSecretKey:     strings.TrimSpace(os.Getenv("TENCENT_SECRET_KEY")),
-		TencentSmsSdkAppID:   strings.TrimSpace(os.Getenv("TENCENT_SMS_SDK_APP_ID")),
-		TencentSmsSignName:   strings.TrimSpace(os.Getenv("TENCENT_SMS_SIGN_NAME")),
-		TencentSmsTemplateID: strings.TrimSpace(os.Getenv("TENCENT_SMS_TEMPLATE_ID")),
+		Port:                  getInt("PORT", 8080),
+		StorageMode:           strings.ToLower(strings.TrimSpace(getString("STORAGE_MODE", ""))),
+		MySQLDSN:              os.Getenv("MYSQL_DSN"),
+		RedisAddr:             os.Getenv("REDIS_ADDR"),
+		RedisPassword:         os.Getenv("REDIS_PASSWORD"),
+		RedisDB:               getInt("REDIS_DB", 0),
+		JWTSecret:             strings.TrimSpace(os.Getenv("JWT_SECRET")),
+		AccessTokenTTLMin:     getInt("ACCESS_TOKEN_TTL_MINUTES", 30),
+		RefreshTokenTTLDays:   getInt("REFRESH_TOKEN_TTL_DAYS", 30),
+		AsrMode:               strings.ToLower(strings.TrimSpace(getString("ASR_MODE", "mock"))),
+		TencentAsrAppID:       strings.TrimSpace(os.Getenv("TENCENT_ASR_APP_ID")),
+		SmsCooldownSeconds:    getInt("SMS_COOLDOWN_SECONDS", 60),
+		SmsCodeTTLSeconds:     getInt("SMS_CODE_TTL_SECONDS", 300),
+		SmsIPWindowSeconds:    getInt("SMS_IP_WINDOW_SECONDS", 600),
+		SmsIPMaxSend:          getInt("SMS_IP_MAX_SEND", 10),
+		SmsMode:               strings.ToLower(strings.TrimSpace(getString("SMS_MODE", "mock"))),
+		TencentSecretID:       strings.TrimSpace(os.Getenv("TENCENT_SECRET_ID")),
+		TencentSecretKey:      strings.TrimSpace(os.Getenv("TENCENT_SECRET_KEY")),
+		AliyunAccessKeyID:     strings.TrimSpace(os.Getenv("ALIYUN_ACCESS_KEY_ID")),
+		AliyunAccessKeySecret: strings.TrimSpace(os.Getenv("ALIYUN_ACCESS_KEY_SECRET")),
+		AliyunSmsSignName:     strings.TrimSpace(os.Getenv("ALIYUN_SMS_SIGN_NAME")),
+		AliyunSmsTemplateCode: strings.TrimSpace(os.Getenv("ALIYUN_SMS_TEMPLATE_CODE")),
+		AliyunSmsRegion:       strings.TrimSpace(getString("ALIYUN_SMS_REGION", "cn-hangzhou")),
 	}
 
 	if cfg.JWTSecret == "" {
@@ -100,16 +104,15 @@ func Load() (Config, error) {
 		}
 	}
 
-	if cfg.SmsMode != "mock" && cfg.SmsMode != "tencent" {
-		return Config{}, errors.New("SMS_MODE must be mock or tencent")
+	if cfg.SmsMode != "mock" && cfg.SmsMode != "aliyun" {
+		return Config{}, errors.New("SMS_MODE must be mock or aliyun")
 	}
-	if cfg.SmsMode == "tencent" {
-		if cfg.TencentSecretID == "" ||
-			cfg.TencentSecretKey == "" ||
-			cfg.TencentSmsSdkAppID == "" ||
-			cfg.TencentSmsSignName == "" ||
-			cfg.TencentSmsTemplateID == "" {
-			return Config{}, errors.New("tencent sms env vars are required when SMS_MODE=tencent")
+	if cfg.SmsMode == "aliyun" {
+		if cfg.AliyunAccessKeyID == "" ||
+			cfg.AliyunAccessKeySecret == "" ||
+			cfg.AliyunSmsSignName == "" ||
+			cfg.AliyunSmsTemplateCode == "" {
+			return Config{}, errors.New("aliyun sms env vars are required when SMS_MODE=aliyun")
 		}
 	}
 

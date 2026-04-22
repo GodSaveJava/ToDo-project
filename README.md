@@ -3,7 +3,7 @@
 一个“语音第一”的 ADHD 友好聊天 + ToDo：用温柔的对话把大任务拆小、给即时鼓励，并把可执行的下一步自动变成任务清单。
 
 ## MVP（当前目标）
-- 真短信登录（腾讯云短信 + Go/Gin 后端）
+- 真短信登录（阿里云短信 + Go/Gin 后端）
 - 文本/语音产生聊天消息
 - 假 AI 温柔回复 + 任务建议（用于任务提取）
 - 任务完成触发全局奖励
@@ -30,16 +30,16 @@
 ### 1) 使用内存存储（不需要 Docker）
 1) 复制 `D:\ToDo project\.env.example` 为 `D:\ToDo project\.env` 并配置：
    - `JWT_SECRET=...`
-   - `SMS_MODE=mock`（本地调试）或 `SMS_MODE=tencent`（真短信）
+   - `SMS_MODE=mock`（本地调试）或 `SMS_MODE=aliyun`（真短信）
 2) 启动：
    - `cd backend`
    - `go run .\cmd\server`
 
-### 2) 真短信（腾讯云短信）必要配置
+### 2) 真短信（阿里云短信）必要配置
 在 `.env` 中设置：
-- `SMS_MODE=tencent`
-- `TENCENT_SECRET_ID / TENCENT_SECRET_KEY`
-- `TENCENT_SMS_SDK_APP_ID / TENCENT_SMS_SIGN_NAME / TENCENT_SMS_TEMPLATE_ID`
+- `SMS_MODE=aliyun`
+- `ALIYUN_ACCESS_KEY_ID / ALIYUN_ACCESS_KEY_SECRET`
+- `ALIYUN_SMS_SIGN_NAME / ALIYUN_SMS_TEMPLATE_CODE`（可选：`ALIYUN_SMS_REGION`）
 
 安全提示：
 - 不要把密钥、验证码、token、完整手机号粘贴到聊天或日志里（必要时只保留 last4）
@@ -48,4 +48,3 @@
 ## 权限说明
 - 麦克风：语音识别（按住说话）
 - 网络：登录、短信验证码、ASR/后续 AI 服务
-
