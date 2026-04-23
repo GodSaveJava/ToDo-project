@@ -29,7 +29,7 @@ if ($LASTEXITCODE -ne 0) {
 $maxAttempts = 30
 $ready = $false
 for ($i = 1; $i -le $maxAttempts; $i++) {
-  docker exec $Container mysqladmin ping -h127.0.0.1 -u$User -p$Password --silent *> $null
+  docker exec -e MYSQL_PWD="$Password" $Container mysqladmin ping -h127.0.0.1 -u$User --silent 2>$null
   if ($LASTEXITCODE -eq 0) {
     $ready = $true
     break
@@ -45,7 +45,7 @@ if (-not $ready) {
 
 # PowerShell does not support '< file.sql' redirection into docker exec.
 # Use a pipeline instead.
-Get-Content $MigrationPath -Raw | docker exec -i $Container mysql -u$User -p$Password $Database
+Get-Content $MigrationPath -Raw | docker exec -e MYSQL_PWD="$Password" -i $Container mysql -u$User $Database 2>$null
 if ($LASTEXITCODE -ne 0) {
   Write-Host "Migration command failed. Recent container logs:" -ForegroundColor Yellow
   docker logs --tail 80 $Container
