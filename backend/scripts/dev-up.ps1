@@ -5,14 +5,19 @@ Set-Location (Split-Path -Parent $MyInvocation.MyCommand.Path)
 Set-Location ".."
 
 if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
-  throw "未找到 docker。请先安装并启动 Docker Desktop，然后重试。"
+  throw "docker not found. Install Docker Desktop and make sure it is running."
 }
 
-Write-Host "==> 启动 MySQL + Redis（docker compose）"
+Write-Host "==> Starting MySQL + Redis (docker compose)"
 docker compose up -d
+if ($LASTEXITCODE -ne 0) {
+  throw "docker compose up failed"
+}
 
-Write-Host "==> 初始化建表（migrations/001_init.sql）"
+Write-Host "==> Applying migration (migrations/001_init.sql)"
 & "$PSScriptRoot/migrate.ps1"
+if ($LASTEXITCODE -ne 0) {
+  throw "migration failed"
+}
 
-Write-Host "==> 完成。你可以继续：go run ./cmd/server"
-
+Write-Host "==> Done. You can run: go run ./cmd/server"
