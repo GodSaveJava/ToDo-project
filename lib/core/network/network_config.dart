@@ -11,9 +11,10 @@ class NetworkConfig {
   final bool useProxy;
 
   factory NetworkConfig.fromEnv() {
+    final useBackendProxy = EnvConfig.llmMode == 'proxy' || EnvConfig.useProxy;
     return NetworkConfig(
-      baseUrl: EnvConfig.llmBaseUrl,
-      useProxy: EnvConfig.useProxy,
+      baseUrl: useBackendProxy ? EnvConfig.backendBaseUrl : EnvConfig.llmBaseUrl,
+      useProxy: useBackendProxy,
     );
   }
 }

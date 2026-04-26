@@ -18,7 +18,7 @@ class HttpClient {
         sendTimeout: const Duration(seconds: 30),
         responseType: ResponseType.json,
         contentType: 'application/json',
-        headers: {
+        headers: const {
           'User-Agent': 'Dart/3.0 (dart:io)',
           'Accept': 'application/json',
         },
@@ -54,16 +54,26 @@ class HttpClient {
         e.type == DioExceptionType.receiveTimeout) {
       return TimeoutException('网络有点慢，我们等一下再试～', cause: e);
     }
+
     final status = e.response?.statusCode;
     if (status != null) {
       if (status == 401 || status == 403) {
-        return ApiException('鉴权失败：请检查 API Key', statusCode: status, cause: e);
+        return ApiException(
+          '鉴权失败：请检查登录状态或凭证（如 API Key）',
+          statusCode: status,
+          cause: e,
+        );
       }
       if (status >= 500) {
-        return ApiException('服务器有点累，我们稍后再来～', statusCode: status, cause: e);
+        return ApiException(
+          '服务端有点累，我们稍后再试～',
+          statusCode: status,
+          cause: e,
+        );
       }
       return ApiException('请求失败', statusCode: status, cause: e);
     }
+
     return NetworkException('网络出错了（可能断网或被拦截）', cause: e);
   }
 }

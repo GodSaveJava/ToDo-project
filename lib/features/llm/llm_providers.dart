@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/env/env_config.dart';
 import '../../core/network/http_client.dart';
 import '../../core/network/network_config.dart';
+import '../auth/auth_providers.dart';
 import '../settings/settings_providers.dart';
 import 'ai_service.dart';
 import 'ai_service_direct.dart';
@@ -47,7 +48,12 @@ final aiServiceProvider = Provider<AiService>((ref) {
 
   // 默认：proxy（兼容网关）
   if (config.useProxy || mode == 'proxy') {
-    return ProxyAiService(http: client);
+    final auth = ref.read(authControllerProvider);
+    return ProxyAiService(
+      http: client,
+      getAccessToken: () => auth.getValidAccessToken(),
+      refreshAccessToken: () => auth.refreshAccessToken(),
+    );
   }
 
   // 兜底：直连
