@@ -20,6 +20,10 @@ type Config struct {
 	RedisPassword string
 	RedisDB       int
 
+	LlmMode        string
+	DashscopeAPIKey string
+	LlmModel       string
+
 	JWTSecret             string
 	AccessTokenTTLMin     int
 	RefreshTokenTTLDays   int
@@ -58,6 +62,9 @@ func Load() (Config, error) {
 		RedisAddr:             os.Getenv("REDIS_ADDR"),
 		RedisPassword:         os.Getenv("REDIS_PASSWORD"),
 		RedisDB:               getInt("REDIS_DB", 0),
+		LlmMode:               strings.ToLower(strings.TrimSpace(getString("LLM_MODE", "mock"))),
+		DashscopeAPIKey:        strings.TrimSpace(os.Getenv("DASHSCOPE_API_KEY")),
+		LlmModel:              strings.TrimSpace(getString("LLM_MODEL", "qwen-plus-character")),
 		JWTSecret:             strings.TrimSpace(os.Getenv("JWT_SECRET")),
 		AccessTokenTTLMin:     getInt("ACCESS_TOKEN_TTL_MINUTES", 30),
 		RefreshTokenTTLDays:   getInt("REFRESH_TOKEN_TTL_DAYS", 30),
@@ -121,6 +128,18 @@ func Load() (Config, error) {
 			cfg.AliyunSmsSignName == "" ||
 			cfg.AliyunSmsTemplateCode == "" {
 			return Config{}, errors.New("aliyun sms env vars are required when SMS_MODE=aliyun")
+		}
+	}
+
+	if cfg.LlmMode != "mock" && cfg.LlmMode != "bailian" {
+		return Config{}, errors.New("LLM_MODE must be mock or bailian")
+	}
+	if cfg.LlmMode == "bailian" {
+		if cfg.DashscopeAPIKey == "" {
+			return Config{}, errors.New("DASHSCOPE_API_KEY is required when LLM_MODE=bailian")
+		}
+		if strings.TrimSpace(cfg.LlmModel) == "" {
+			return Config{}, errors.New("LLM_MODEL is required when LLM_MODE=bailian")
 		}
 	}
 

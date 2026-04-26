@@ -10,6 +10,7 @@ import (
 	"chatflow-backend/internal/asr"
 	"chatflow-backend/internal/auth"
 	"chatflow-backend/internal/config"
+	"chatflow-backend/internal/llm"
 	"chatflow-backend/internal/sms"
 	"chatflow-backend/internal/store"
 
@@ -80,6 +81,9 @@ func New(cfg config.Config) (*Server, error) {
 	asrHandler := asr.NewHandler(asrSvc, tokenRepo)
 	asrStreamHandler := asr.NewStreamHandler(cfg, tokenRepo)
 
+	llmSvc := llm.NewService(cfg)
+	llmHandler := llm.NewHandler(llmSvc, tokenRepo)
+
 	r := gin.New()
 	r.Use(gin.Recovery())
 	r.Use(gin.Logger())
@@ -108,6 +112,9 @@ func New(cfg config.Config) (*Server, error) {
 
 	v1 := r.Group("/v1")
 	{
+		// OpenAI-compatible chat completions endpoint (protected by our access token).
+		v1.POST("/chat/completions", llmHandler.ChatCompletions)
+
 		a := v1.Group("/auth")
 		{
 			a.POST("/sms/send", authHandler.SendSms)

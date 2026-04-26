@@ -44,3 +44,19 @@ https://intl.cloud.tencent.com/document/api/1118/53937
 腾讯云语音识别 API PDF（包含 EngineModelType/VoiceFormat 支持列表等）：
 https://main.qcloudimg.com/raw/document/product/pdf/1093_35635_cn.pdf
 ```
+
+## 2026-04-27（LLM：阿里云百炼 + qwen-plus-character）
+
+### chub
+- 触发原因：新增 LLM 接口（百炼 OpenAI 兼容 Chat Completions），属于“新接入外部 API”
+- 说明：本次仍按“先 chub，再官方文档”的流程；若后续 chub 命中百炼/千问的权威条目，将补充 docId 并以 chub 为准
+
+### 官方来源（本次实现依据）
+
+```text
+阿里云百炼：OpenAI Chat 接口兼容（BASE_URL/模型列表/调用方式）
+https://help.aliyun.com/zh/model-studio/compatibility-of-openai-with-dashscope
+
+阿里云百炼：角色扮演模型（qwen-plus-character）模型介绍与价格
+https://help.aliyun.com/zh/model-studio/user-guide/role-play
+```

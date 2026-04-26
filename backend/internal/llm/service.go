@@ -1,0 +1,108 @@
+package llm
+
+import (
+	"context"
+	"errors"
+	"strings"
+
+	"chatflow-backend/internal/config"
+)
+
+type Service struct {
+	cfg    config.Config
+	client Client
+}
+
+type Client interface {
+	Chat(ctx context.Context, model string, messages []Message, temperature float64) (string, error)
+}
+
+func NewService(cfg config.Config) *Service {
+	switch strings.ToLower(strings.TrimSpace(cfg.LlmMode)) {
+	case "bailian":
+		return &Service{
+			cfg:    cfg,
+			client: NewDashscopeClient(cfg.DashscopeAPIKey),
+		}
+	default:
+		return &Service{
+			cfg:    cfg,
+			client: &mockClient{},
+		}
+	}
+}
+
+func (s *Service) Chat(ctx context.Context, req ChatRequest) (ChatResponse, error) {
+	msgs, temp, err := validateRequest(req)
+	if err != nil {
+		return ChatResponse{}, err
+	}
+	model := strings.TrimSpace(s.cfg.LlmModel)
+	if model == "" {
+		model = "qwen-plus-character"
+	}
+	text, err := s.client.Chat(ctx, model, msgs, temp)
+	if err != nil {
+		return ChatResponse{}, err
+	}
+	return ChatResponse{Reply: strings.TrimSpace(text)}, nil
+}
+
+func validateRequest(req ChatRequest) ([]Message, float64, error) {
+	if len(req.Messages) == 0 {
+		return nil, 0, errors.New("messages 不能为空")
+	}
+	if len(req.Messages) > 40 {
+		return nil, 0, errors.New("messages 太多了，请缩短对话历史")
+	}
+	totalChars := 0
+	out := make([]Message, 0, len(req.Messages))
+	for _, m := range req.Messages {
+		role := strings.ToLower(strings.TrimSpace(m.Role))
+		if role != "system" && role != "user" && role != "assistant" && role != "developer" {
+			return nil, 0, errors.New("message role 不合法")
+		}
+		content := strings.TrimSpace(m.Content)
+		if content == "" {
+			return nil, 0, errors.New("message content 不能为空")
+		}
+		if len(content) > 8000 {
+			return nil, 0, errors.New("message content 太长了")
+		}
+		totalChars += len(content)
+		if totalChars > 30000 {
+			return nil, 0, errors.New("输入内容太长了，请缩短后再试")
+		}
+		out = append(out, Message{Role: role, Content: content})
+	}
+	temp := req.Temperature
+	if temp == 0 {
+		temp = 0.7
+	}
+	if temp < 0 || temp > 1.2 {
+		return nil, 0, errors.New("temperature 超出范围")
+	}
+	return out, temp, nil
+}
+
+type mockClient struct{}
+
+func (m *mockClient) Chat(ctx context.Context, model string, messages []Message, temperature float64) (string, error) {
+	_ = ctx
+	_ = model
+	_ = temperature
+	last := ""
+	for i := len(messages) - 1; i >= 0; i-- {
+		if messages[i].Role == "user" {
+			last = strings.TrimSpace(messages[i].Content)
+			break
+		}
+	}
+	if last == "" {
+		last = "我在呢～"
+	}
+	return "（mock）我听见你了： " + last, nil
+}
+
+var _ Client = (*mockClient)(nil)
+
