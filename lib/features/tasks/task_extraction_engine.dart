@@ -1,66 +1,122 @@
 import '../chat/models/message.dart';
 import 'models/task.dart';
 
-/// 任务提取引擎
+/// Extract actionable task suggestions from the latest AI reply.
 ///
-/// 策略（MVP）：规则匹配 AI 回复中的行动建议
-/// - 识别"下一步"、"试试"、"可以…"、"先…"等中文行动短语
-/// - 每次最多提取 3 条，避免 overload
-/// - 不对用户消息提取（减少压迫感，只从 AI 建议里拿）
+/// MVP rules:
+/// - Extract up to 3 items to avoid overload.
+/// - Only parse AI messages, never user messages.
 class TaskExtractionEngine {
   const TaskExtractionEngine();
 
-  static const _maxSuggestions = 3;
+  static const int _maxSuggestions = 3;
 
-  // 触发提取的关键词模式（从 AI 回复里找行动建议）
-  static final _actionPatterns = [
-    RegExp(r'(?:先|首先|第一步)[：:，,]?\s*(.{4,30})[。？！\n]'),
-    RegExp(r'(?:试试|可以试着|不如试试)[：:，,]?\s*(.{4,30})[。？！\n]'),
-    RegExp(r'(?:下一步|接下来)[：:，,]?\s*(.{4,30})[。？！\n]'),
-    RegExp(r'(?:要不|不如|我们)[：:，,]?\s*(.{4,30})[？。！\n]'),
-    RegExp(r'[\*\-•]\s*(.{4,30})[。？！\n$]', multiLine: true),
-    RegExp(r'(?:\d+[.、])\s*(.{4,30})[。？！\n]'),
+  static final List<RegExp> _fallbackPatterns = <RegExp>[
+    RegExp(r'(?:先|首先|第一步)[：:\s]*([^\n。！？]{4,48})'),
+    RegExp(r'(?:试试|可以试着|不如试试)[：:\s]*([^\n。！？]{4,48})'),
+    RegExp(r'(?:下一步|接下来)[：:\s]*([^\n。！？]{4,48})'),
+    RegExp(r'(?:要不|不如|我们)[：:\s]*([^\n。！？]{4,48})'),
+    RegExp(r'^[\*\-•—–✅☑︎\s]+\s*([^\n。！？]{4,48})', multiLine: true),
+    RegExp(r'^\d+\s*[\.、\)\]）]\s*([^\n。！？]{4,48})', multiLine: true),
   ];
 
-  /// 从最新一条 AI 回复中提取任务建议
-  /// 只取最后一条 AI 消息，避免重复提取历史
   List<String> extractFromLatestAiReply(List<ChatMessage> messages) {
-    final aiMessages = messages
-        .where((m) => m.role == ChatRole.ai)
+    final List<ChatMessage> aiMessages = messages
+        .where((ChatMessage m) => m.role == ChatRole.ai)
         .toList();
-    if (aiMessages.isEmpty) return const [];
-
-    final latest = aiMessages.last.text;
-    return _extractFromText(latest);
+    if (aiMessages.isEmpty) return const <String>[];
+    return _extractFromText(aiMessages.last.text);
   }
 
   List<String> _extractFromText(String text) {
-    final results = <String>{};
+    final Set<String> results = <String>{};
+    final List<String> lines = text.split(RegExp(r'\r?\n'));
 
-    for (final pattern in _actionPatterns) {
-      for (final match in pattern.allMatches(text)) {
-        final captured = match.group(1)?.trim();
-        if (captured != null && captured.length >= 4) {
-          // 清理：去掉末尾标点
-          final cleaned = captured.replaceAll(RegExp(r'[。？！,.!?]+$'), '').trim();
-          if (cleaned.isNotEmpty) results.add(cleaned);
-        }
-        if (results.length >= _maxSuggestions) break;
+    for (int index = 0; index < lines.length; index++) {
+      final String line = lines[index].trim();
+      if (line.isEmpty) continue;
+
+      final bool isHeaderOnly = RegExp(
+        r'^(?:下一步|接下来|先|首先|第一步|第[一二三四五六七八九十\d]+步|步骤)\s*[:：]?\s*$',
+      ).hasMatch(line);
+
+      if (isHeaderOnly) {
+        final String? next = _nextNonEmpty(lines, start: index + 1);
+        final String? cleaned = _cleanSuggestion(next);
+        if (cleaned != null) results.add(cleaned);
       }
-      if (results.length >= _maxSuggestions) break;
+
+      final Match? headerInline = RegExp(
+        r'^(?:下一步|接下来|先|首先|第一步|第[一二三四五六七八九十\d]+步|步骤)\s*[:：]\s*(.+)$',
+      ).firstMatch(line);
+      if (headerInline != null) {
+        final String? cleaned = _cleanSuggestion(headerInline.group(1));
+        if (cleaned != null) results.add(cleaned);
+      }
+
+      final Match? bullet = RegExp(r'^[\*\-•—–✅☑︎\s]+\s*(.+)$').firstMatch(line);
+      if (bullet != null) {
+        final String? cleaned = _cleanSuggestion(bullet.group(1));
+        if (cleaned != null) results.add(cleaned);
+      }
+
+      final Match? numbered =
+          RegExp(r'^\d+\s*[\.、\)\]）]\s*(.+)$').firstMatch(line);
+      if (numbered != null) {
+        final String? cleaned = _cleanSuggestion(numbered.group(1));
+        if (cleaned != null) results.add(cleaned);
+      }
+
+      if (results.length >= _maxSuggestions) {
+        return results.take(_maxSuggestions).toList();
+      }
+    }
+
+    if (results.length < _maxSuggestions) {
+      for (final RegExp pattern in _fallbackPatterns) {
+        for (final Match match in pattern.allMatches(text)) {
+          final String? cleaned = _cleanSuggestion(match.group(1));
+          if (cleaned != null) results.add(cleaned);
+          if (results.length >= _maxSuggestions) {
+            return results.take(_maxSuggestions).toList();
+          }
+        }
+      }
     }
 
     return results.take(_maxSuggestions).toList();
   }
 
-  /// 兼容旧接口（保留骨架签名）
+  static String? _nextNonEmpty(List<String> lines, {required int start}) {
+    for (int index = start; index < lines.length; index++) {
+      final String candidate = lines[index].trim();
+      if (candidate.isNotEmpty) return candidate;
+    }
+    return null;
+  }
+
+  static String? _cleanSuggestion(String? raw) {
+    final String value = (raw ?? '').trim();
+    if (value.isEmpty) return null;
+
+    final String cleaned = value
+        .replaceAll(RegExp('^[\\"\\\'\\(\\[\\{]+'), '')
+        .replaceAll(RegExp('[\\"\\\'\\)\\]\\}]+\$'), '')
+        .replaceAll(RegExp(r'[。！？!?.；;，,\s]+$'), '')
+        .trim();
+
+    if (cleaned.length < 4) return null;
+    if (cleaned.length > 48) return cleaned.substring(0, 48).trim();
+    return cleaned;
+  }
+
   List<TaskItem> suggestTasksFromMessages(List<ChatMessage> messages) {
-    final titles = extractFromLatestAiReply(messages);
+    final List<String> titles = extractFromLatestAiReply(messages);
     return titles
         .map(
-          (t) => TaskItem(
+          (String title) => TaskItem(
             id: DateTime.now().microsecondsSinceEpoch.toString(),
-            title: t,
+            title: title,
             createdAt: DateTime.now(),
           ),
         )
