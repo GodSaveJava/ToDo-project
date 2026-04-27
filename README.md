@@ -1,51 +1,158 @@
-# ChatFlow / ToDo（ADHD 友好语音聊天）
+# ChatFlow / ToDo
 
-一个“语音第一”的 ADHD 友好聊天 + ToDo：用温柔的对话把大任务拆小、给即时鼓励，并把可执行的下一步自动变成任务清单。
+ADHD-friendly voice chat + task assistant.
 
-## MVP（当前目标）
-- 真短信登录（阿里云 PNVS 短信验证服务 + Go/Gin 后端）
-- 文本/语音产生聊天消息
-- 假 AI 温柔回复 + 任务建议（用于任务提取）
-- 任务完成触发全局奖励
-- 本地持久化，并按用户隔离（不同手机号不串数据）
+Current MVP focuses on:
+- SMS login
+- Voice/text to chat
+- AI reply and task suggestion extraction
+- Reward overlay on task completion
+- Local persistence scoped by `userId`
 
-## 编程规范（Context Hub）
-推荐安装并使用 Context Hub（`chub`）获取最新、权威的技术文档与规范：
-1) `npm install -g @aisuite/chub`
-2) `chub search flutter`
-3) `chub get flutter --full`
+## Stack
+- App: Flutter
+- Backend: Go + Gin
+- SMS: Aliyun PNVS
+- ASR: Tencent Cloud ASR
+- LLM: Bailian / DashScope `qwen-plus-character`
 
-## 运行 App（Flutter）
-1) 复制 `D:\ToDo project\.env.example` 为 `D:\ToDo project\.env`（不要提交 `.env`）
-2) `flutter pub get`
-3) `flutter run`
+## Coding context
+This repo prefers using Context Hub to check official docs and coding standards before integrating third-party APIs.
 
-> 真机/模拟器访问宿主机后端，推荐使用端口反向代理：  
-> - `adb reverse tcp:8080 tcp:8080`  
-> - App 默认访问 `http://127.0.0.1:8080`
+Recommended commands:
+```bash
+npm install -g @aisuite/chub
+chub search dashscope
+chub search flutter
+```
 
-## 运行后端（Go + Gin）
-后端目录：`D:\ToDo project\backend`
+If Context Hub cannot cover a dependency, record the official source in `docs/context_hub_audit.md`.
 
-### 1) 使用内存存储（不需要 Docker）
-1) 复制 `D:\ToDo project\.env.example` 为 `D:\ToDo project\.env` 并配置：
-   - `JWT_SECRET=...`
-   - `SMS_MODE=mock`（本地调试）或 `SMS_MODE=aliyun`（真短信）
-2) 启动：
-   - `cd backend`
-   - `go run .\cmd\server`
+## Run the app
+1. Copy [`.env.example`](</D:/ToDo project/.env.example>) to `.env`
+2. Install dependencies:
+```bash
+flutter pub get
+```
+3. Run:
+```bash
+flutter run
+```
 
-### 2) 真短信（阿里云 PNVS 短信验证服务）必要配置
-在 `.env` 中设置：
-- `SMS_MODE=aliyun`
-- `ALIYUN_ACCESS_KEY_ID / ALIYUN_ACCESS_KEY_SECRET`
-- `ALIYUN_SMS_SIGN_NAME / ALIYUN_SMS_TEMPLATE_CODE`（可选：`ALIYUN_SMS_REGION`）
+For Android USB debugging, reverse the backend port:
+```powershell
+& "$env:ANDROID_HOME\platform-tools\adb.exe" reverse tcp:8080 tcp:8080
+```
 
-安全提示：
-- 不要把密钥、验证码、token、完整手机号粘贴到聊天或日志里（必要时只保留 last4）
-- 如果你怀疑密钥已泄露，请尽快在控制台轮换/禁用旧密钥
+The app will then access the backend at `http://127.0.0.1:8080`.
 
-## 权限说明
-- 麦克风：语音识别（按住说话）
-- 网络：登录、短信验证码、ASR/后续 AI 服务
+## App `.env` essentials
+Recommended Flutter-side config:
+```env
+LLM_MODE=proxy
+AUTH_BASE_URL=http://127.0.0.1:8080
+ASR_MODE=cloud
+```
 
+Notes:
+- `LLM_MODE=proxy`: the app does not carry the LLM provider key
+- AI requests go to your backend `POST /v1/chat/completions`
+- Authentication, ASR, and proxy AI all share `AUTH_BASE_URL`
+
+## Run the backend
+Backend root: [backend](</D:/ToDo project/backend>)
+
+### Option A: memory mode
+Suitable for quick local debugging.
+
+1. Copy [`.env.example`](</D:/ToDo project/backend/.env.example>) to `backend/.env`
+2. Start:
+```powershell
+cd "D:\ToDo project\backend"
+go run .\cmd\server
+```
+
+### Option B: MySQL + Redis mode
+Suitable for persistent login and later multi-device sync work.
+
+1. Start Docker Desktop
+2. Run:
+```powershell
+cd "D:\ToDo project\backend"
+powershell -ExecutionPolicy Bypass -File .\scripts\dev-up.ps1
+go run .\cmd\server
+```
+
+Health check:
+```powershell
+curl.exe http://127.0.0.1:8080/healthz
+```
+
+## Backend `.env` essentials
+
+### Minimum auth config
+```env
+JWT_SECRET=change_me_dev_only
+PORT=8080
+STORAGE_MODE=memory
+```
+
+### SMS login
+Mock mode:
+```env
+SMS_MODE=mock
+SMS_MOCK_ECHO_CODE=1
+```
+
+Aliyun PNVS mode:
+```env
+SMS_MODE=aliyun
+ALIYUN_ACCESS_KEY_ID=
+ALIYUN_ACCESS_KEY_SECRET=
+ALIYUN_SMS_SIGN_NAME=
+ALIYUN_SMS_TEMPLATE_CODE=
+ALIYUN_SMS_REGION=cn-hangzhou
+ALIYUN_PNVS_SCHEME_NAME=
+```
+
+### ASR
+Tencent mode:
+```env
+ASR_MODE=tencent
+TENCENT_SECRET_ID=
+TENCENT_SECRET_KEY=
+TENCENT_ASR_APP_ID=
+```
+
+### LLM proxy
+Bailian / DashScope mode:
+```env
+LLM_MODE=bailian
+DASHSCOPE_API_KEY=
+LLM_MODEL=qwen-plus-character
+```
+
+The app should keep:
+```env
+LLM_MODE=proxy
+```
+
+Meaning:
+- Backend talks to DashScope
+- App talks only to your backend
+- Users do not need to configure provider API keys
+
+## Security notes
+- Never commit `.env`
+- Never paste full API keys, tokens, SMS codes, or full phone numbers into logs or chat
+- If a secret may have leaked, rotate it immediately
+
+## Current verification baseline
+- `flutter analyze`
+- `flutter test`
+- `go test ./...`
+- Manual checks:
+  - SMS send / verify
+  - restart does not lose login state in MySQL mode
+  - voice ASR can write text into chat
+  - chat can call backend proxy AI
