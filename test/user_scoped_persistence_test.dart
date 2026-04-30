@@ -8,6 +8,7 @@ import 'package:adhd_friendly_chat/features/settings/models/settings.dart';
 import 'package:adhd_friendly_chat/features/settings/settings_repository.dart';
 import 'package:adhd_friendly_chat/features/tasks/models/task.dart';
 import 'package:adhd_friendly_chat/features/tasks/task_repository.dart';
+import 'package:adhd_friendly_chat/core/storage/scoped_keys.dart';
 
 void main() {
   test('Chat/Tasks/Settings: same device, different userId should not mix', () async {
@@ -71,5 +72,40 @@ void main() {
     expect(chatA.loadMessages(), isEmpty);
     expect(chatB.loadMessages().map((m) => m.text).toList(), ['B']);
   });
-}
 
+  test('Legacy (unscoped) data should be migrated to user-scoped keys on first load', () async {
+    final now = DateTime(2026, 4, 27, 12, 0, 0);
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      // 旧版本：未加 userId 前缀的 key
+      'chat_messages': '[{"id":"m1","role":"user","text":"legacy chat","createdAt":"${now.toIso8601String()}","status":"finalized"}]',
+      'task_items': '[{"id":"t1","title":"legacy task","createdAt":"${now.toIso8601String()}","isDone":false}]',
+      'app_settings': '{"tone":"calm"}',
+    });
+    final storage = await LocalStorage.init();
+
+    final chat = ChatRepository(storage, userId: '1');
+    final tasks = TaskRepository(storage, userId: '1');
+    final settings = SettingsRepository(storage, userId: '1');
+
+    expect(chat.loadMessages().map((m) => m.text).toList(), ['legacy chat']);
+    expect(tasks.loadTasks().map((t) => t.title).toList(), ['legacy task']);
+    expect(settings.loadSettings().tone, AiTone.calm);
+
+    // 迁移发生在 microtask 中，等待其完成。
+    await Future<void>.delayed(Duration.zero);
+    await Future<void>.delayed(Duration.zero);
+
+    final chatKey = scopedStorageKey(baseKey: 'chat_messages', userId: '1');
+    final taskKey = scopedStorageKey(baseKey: 'task_items', userId: '1');
+    final settingsKey = scopedStorageKey(baseKey: 'app_settings', userId: '1');
+
+    expect(storage.readList(chatKey), isNotEmpty);
+    expect(storage.readList('chat_messages'), isEmpty);
+
+    expect(storage.readList(taskKey), isNotEmpty);
+    expect(storage.readList('task_items'), isEmpty);
+
+    expect(storage.readMap(settingsKey), isNotNull);
+    expect(storage.readMap('app_settings'), isNull);
+  });
+}
