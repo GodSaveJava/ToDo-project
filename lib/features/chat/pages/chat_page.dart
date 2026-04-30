@@ -124,7 +124,7 @@ class _TaskSuggestionBar extends ConsumerWidget {
                 Text(title, style: const TextStyle(color: Colors.white70, fontSize: 13)),
                 const SizedBox(height: 6),
                 Text(
-                  preview.take(3).join('、'),
+                  preview.take(3).join('\u3001'),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(color: Colors.white54, fontSize: 12, height: 1.3),
@@ -135,9 +135,9 @@ class _TaskSuggestionBar extends ConsumerWidget {
           const SizedBox(width: 8),
           TextButton(
             onPressed: () => ref.read(chatControllerProvider).clearTaskSuggestions(),
-            child: Text(
+            child: const Text(
               '\u4e0d\u7528',
-              style: const TextStyle(color: Colors.white54, fontSize: 13),
+              style: TextStyle(color: Colors.white54, fontSize: 13),
             ),
           ),
           const SizedBox(width: 4),
@@ -162,7 +162,7 @@ class _TaskSuggestionBar extends ConsumerWidget {
                       ),
                     );
                   },
-            child: Text('\u52a0\u5165'),
+            child: const Text('\u52a0\u5165'),
           ),
         ],
       ),
