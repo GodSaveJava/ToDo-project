@@ -48,7 +48,7 @@ void main() {
     final storage = await LocalStorage.init();
     final repo = ChatRepository(storage, userId: '1');
 
-    final ai = _FakeAiService('第一步：A\n第二步：B\n第三步：C');
+    final ai = _FakeAiService('第一步：打开文档\n第二步：整理要点\n第三步：拆成小任务');
 
     final chat = ChatController(
       aiService: ai,
@@ -65,4 +65,3 @@ void main() {
     expect(chat.taskSuggestions, isEmpty);
   });
 }
-
