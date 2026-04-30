@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../chat/chat_providers.dart';
 import '../../chat/models/message.dart';
+import '../../tasks/task_providers.dart';
 import '../../../app/theme/app_tokens.dart';
 
 class ChatPage extends ConsumerStatefulWidget {
@@ -81,7 +82,88 @@ class _ChatPageState extends ConsumerState<ChatPage> {
               child: Text(chat.errorMessage,
                   style: const TextStyle(color: AppTokens.accentPink, fontSize: 13)),
             ),
+          if (chat.taskSuggestions.isNotEmpty)
+            _TaskSuggestionBar(suggestions: chat.taskSuggestions),
           _InputBar(controller: _controller, onSend: _send),
+        ],
+      ),
+    );
+  }
+}
+
+class _TaskSuggestionBar extends ConsumerWidget {
+  const _TaskSuggestionBar({required this.suggestions});
+
+  final List<String> suggestions;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final taskCtrl = ref.watch(taskControllerProvider);
+    final existingTitles = taskCtrl.tasks.map((t) => t.title.trim()).toSet();
+    final unique = suggestions
+        .map((s) => s.trim())
+        .where((s) => s.isNotEmpty && !existingTitles.contains(s))
+        .toList();
+
+    final title = unique.isEmpty
+        ? '\u6ca1\u6709\u65b0\u7684\u4efb\u52a1\u9700\u8981\u52a0\u5165'
+        : '\u68c0\u6d4b\u5230\u4efb\u52a1\u5efa\u8bae\uff0c\u8981\u52a0\u5165\u4efb\u52a1\u6e05\u5355\u5417\uff1f';
+
+    final preview = unique.isEmpty ? suggestions : unique;
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+      color: AppTokens.bg1,
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: const TextStyle(color: Colors.white70, fontSize: 13)),
+                const SizedBox(height: 6),
+                Text(
+                  preview.take(3).join('、'),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Colors.white54, fontSize: 12, height: 1.3),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          TextButton(
+            onPressed: () => ref.read(chatControllerProvider).clearTaskSuggestions(),
+            child: Text(
+              '\u4e0d\u7528',
+              style: const TextStyle(color: Colors.white54, fontSize: 13),
+            ),
+          ),
+          const SizedBox(width: 4),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppTokens.accentIndigo,
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+            ),
+            onPressed: unique.isEmpty
+                ? null
+                : () {
+                    for (final t in unique.take(3)) {
+                      taskCtrl.addTask(t);
+                    }
+                    ref.read(chatControllerProvider).clearTaskSuggestions();
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text('\u5df2\u52a0\u5165 ${unique.take(3).length} \u4e2a\u4efb\u52a1'),
+                        duration: const Duration(seconds: 2),
+                      ),
+                    );
+                  },
+            child: Text('\u52a0\u5165'),
+          ),
         ],
       ),
     );

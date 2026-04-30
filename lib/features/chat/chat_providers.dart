@@ -50,7 +50,6 @@ final chatRepositoryProvider = Provider<ChatRepository>((ref) {
 final chatControllerProvider = ChangeNotifierProvider<ChatController>((ref) {
   // 这里使用 read，避免 task/settings 变化导致 ChatController 重建并丢失消息。
   final ai = ref.read(aiServiceProvider);
-  final taskCtrl = ref.read(taskControllerProvider);
   final extractor = ref.read(taskExtractionEngineProvider);
   // repo 需要跟随 userId 变化而变化
   final repo = ref.watch(chatRepositoryProvider);
@@ -58,7 +57,6 @@ final chatControllerProvider = ChangeNotifierProvider<ChatController>((ref) {
 
   final controller = ChatController(
     aiService: ai,
-    taskController: taskCtrl,
     extractionEngine: extractor,
     repository: repo,
     tone: settings.settings.tone,

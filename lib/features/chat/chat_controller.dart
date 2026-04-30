@@ -5,7 +5,6 @@ import 'package:flutter/foundation.dart';
 import '../llm/ai_service.dart';
 import '../llm/prompt/system_prompt.dart';
 import '../settings/models/settings.dart';
-import '../tasks/task_controller.dart';
 import '../tasks/task_extraction_engine.dart';
 import 'chat_repository.dart';
 import 'models/message.dart';
@@ -19,29 +18,28 @@ import 'models/message.dart';
 class ChatController extends ChangeNotifier {
   ChatController({
     required AiService aiService,
-    required TaskController taskController,
     required TaskExtractionEngine extractionEngine,
     required ChatRepository repository,
     AiTone tone = AiTone.warm,
   })  : _ai = aiService,
-        _taskCtrl = taskController,
         _extractor = extractionEngine,
         _repo = repository,
         _tone = tone;
 
   final AiService _ai;
-  final TaskController _taskCtrl;
   final TaskExtractionEngine _extractor;
   final ChatRepository _repo;
 
   AiTone _tone;
 
   final List<ChatMessage> _messages = <ChatMessage>[];
+  final List<String> _taskSuggestions = <String>[];
   bool _isLoading = false;
   bool _isInitialized = false;
   String _errorMessage = '';
 
   List<ChatMessage> get messages => List.unmodifiable(_messages);
+  List<String> get taskSuggestions => List.unmodifiable(_taskSuggestions);
   bool get isLoading => _isLoading;
   bool get isInitialized => _isInitialized;
   String get errorMessage => _errorMessage;
@@ -64,6 +62,9 @@ class ChatController extends ChangeNotifier {
   void addUserMessage(String text) {
     final t = text.trim();
     if (t.isEmpty) return;
+    // 新消息开始：清掉上一次 AI 提取的任务建议，避免悬挂在输入框下方。
+    _taskSuggestions.clear();
+    _taskSuggestions.clear();
     _messages.add(
       ChatMessage(
         id: _id(),
@@ -114,7 +115,7 @@ class ChatController extends ChangeNotifier {
             createdAt: DateTime.now(),
           ),
         );
-        _extractAndSuggestTasks();
+        _extractAndQueueTaskSuggestions();
         _persist();
       }
     } catch (e) {
@@ -133,7 +134,15 @@ class ChatController extends ChangeNotifier {
   /// 清空聊天记录（含持久化）
   Future<void> clearHistory() async {
     _messages.clear();
+    _taskSuggestions.clear();
     await _repo.clearMessages();
+    notifyListeners();
+  }
+
+  /// 用户选择“不用加入任务”时调用
+  void clearTaskSuggestions() {
+    if (_taskSuggestions.isEmpty) return;
+    _taskSuggestions.clear();
     notifyListeners();
   }
 
@@ -148,18 +157,11 @@ class ChatController extends ChangeNotifier {
 
   // ─── 私有 ────────────────────────────────────────────────
 
-  void _extractAndSuggestTasks() {
+  void _extractAndQueueTaskSuggestions() {
     final suggestions = _extractor.extractFromLatestAiReply(_messages);
-    if (suggestions.isEmpty) return;
-
-    final existingTitles =
-        _taskCtrl.tasks.map((t) => t.title.trim()).toSet();
-
-    for (final title in suggestions) {
-      if (!existingTitles.contains(title)) {
-        _taskCtrl.addTask(title);
-      }
-    }
+    _taskSuggestions
+      ..clear()
+      ..addAll(suggestions);
   }
 
   void _persist() {
