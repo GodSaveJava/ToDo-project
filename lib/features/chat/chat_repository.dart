@@ -20,7 +20,24 @@ class ChatRepository {
 
   /// 从本地读取消息列表
   List<ChatMessage> loadMessages() {
-    final list = _storage.readList(_key(_kKey));
+    final scopedKey = _key(_kKey);
+    var list = _storage.readList(scopedKey);
+
+    // 兼容：旧版本未做 userId 隔离时，数据存储在未加前缀的 key 上。
+    // 只在“已登录 + 当前用户 scopedKey 为空”时做一次迁移，避免串号。
+    final uid = (userId ?? '').trim();
+    if (uid.isNotEmpty && list.isEmpty) {
+      final legacy = _storage.readList(_kKey);
+      if (legacy.isNotEmpty) {
+        list = legacy;
+        Future.microtask(() async {
+          try {
+            await _storage.writeList(scopedKey, legacy);
+            await _storage.remove(_kKey);
+          } catch (_) {}
+        });
+      }
+    }
     final messages = <ChatMessage>[];
     for (final json in list) {
       try {

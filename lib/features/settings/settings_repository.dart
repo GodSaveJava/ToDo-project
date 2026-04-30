@@ -16,7 +16,24 @@ class SettingsRepository {
 
   /// 读取设置，找不到或解析失败时返回默认值
   AppSettings loadSettings() {
-    final map = _storage.readMap(_key(_kKey));
+    final scopedKey = _key(_kKey);
+    var map = _storage.readMap(scopedKey);
+
+    // 兼容：旧版本未做 userId 隔离时，数据存储在未加前缀的 key 上。
+    // 只在“已登录 + 当前用户 scopedKey 为空”时做一次迁移，避免串号。
+    final uid = (userId ?? '').trim();
+    if (uid.isNotEmpty && map == null) {
+      final legacy = _storage.readMap(_kKey);
+      if (legacy != null) {
+        map = legacy;
+        Future.microtask(() async {
+          try {
+            await _storage.writeMap(scopedKey, legacy);
+            await _storage.remove(_kKey);
+          } catch (_) {}
+        });
+      }
+    }
     if (map == null) return const AppSettings();
     try {
       return AppSettings.fromJson(map);
