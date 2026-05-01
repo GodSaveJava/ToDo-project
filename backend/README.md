@@ -58,3 +58,19 @@
 安全提示：
 - 不要把密钥、验证码、token、完整手机号提交到 git 或粘贴到聊天里（必要时只保留 last4）
 - 如果你怀疑密钥已泄露，请尽快在控制台轮换/禁用旧密钥
+
+## New data APIs (auth required)
+
+All endpoints below require header:
+- `Authorization: Bearer <accessToken>`
+
+### Tasks
+- `GET /v1/tasks` -> list current user's tasks
+- `POST /v1/tasks` body: `{ "title": "..." }`
+- `PATCH /v1/tasks/:id` body: `{ "title"?: "...", "isDone"?: true|false }`
+- `DELETE /v1/tasks/:id`
+
+### Chat Messages
+- `GET /v1/chat/messages?limit=200`
+- `POST /v1/chat/messages` body: `{ "role": "user|assistant|system", "text": "...", "createdAt"?: RFC3339 }`
+- `DELETE /v1/chat/messages` -> clear current user's chat history

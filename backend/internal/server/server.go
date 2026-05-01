@@ -10,6 +10,7 @@ import (
 	"chatflow-backend/internal/asr"
 	"chatflow-backend/internal/auth"
 	"chatflow-backend/internal/config"
+	"chatflow-backend/internal/data"
 	"chatflow-backend/internal/llm"
 	"chatflow-backend/internal/sms"
 	"chatflow-backend/internal/store"
@@ -28,6 +29,8 @@ func New(cfg config.Config) (*Server, error) {
 		kv           store.KV
 		userStore    auth.UserStore
 		refreshStore auth.RefreshTokenStore
+		taskStore    data.TaskStore
+		chatStore    data.ChatStore
 	)
 
 	if cfg.StorageMode == "mysql" {
@@ -48,10 +51,14 @@ func New(cfg config.Config) (*Server, error) {
 		kv = redisKV
 		userStore = auth.NewMySQLUserStore(db)
 		refreshStore = auth.NewMySQLRefreshTokenStore(db)
+		taskStore = data.NewMySQLTaskStore(db)
+		chatStore = data.NewMySQLChatStore(db)
 	} else {
 		kv = store.NewMemory()
 		userStore = auth.NewMemoryUserStore()
 		refreshStore = auth.NewMemoryRefreshTokenStore()
+		taskStore = data.NewMemoryTaskStore()
+		chatStore = data.NewMemoryChatStore()
 	}
 
 	tokenRepo := auth.NewTokenRepo(cfg.JWTSecret, refreshStore)
@@ -83,6 +90,7 @@ func New(cfg config.Config) (*Server, error) {
 
 	llmSvc := llm.NewService(cfg)
 	llmHandler := llm.NewHandler(llmSvc, tokenRepo)
+	dataHandler := data.NewHandler(taskStore, chatStore, tokenRepo)
 
 	r := gin.New()
 	r.Use(gin.Recovery())
@@ -127,6 +135,21 @@ func New(cfg config.Config) (*Server, error) {
 		{
 			as.POST("/transcribe", asrHandler.Transcribe)
 			as.GET("/stream", asrStreamHandler.Stream)
+		}
+
+		t := v1.Group("/tasks")
+		{
+			t.GET("", dataHandler.ListTasks)
+			t.POST("", dataHandler.CreateTask)
+			t.PATCH("/:id", dataHandler.UpdateTask)
+			t.DELETE("/:id", dataHandler.DeleteTask)
+		}
+
+		ch := v1.Group("/chat/messages")
+		{
+			ch.GET("", dataHandler.ListChatMessages)
+			ch.POST("", dataHandler.CreateChatMessage)
+			ch.DELETE("", dataHandler.ClearChatMessages)
 		}
 	}
 
