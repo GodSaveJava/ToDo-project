@@ -38,18 +38,18 @@ class TaskController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void addTask(String title) {
+  String addTask(String title) {
     final t = title.trim();
-    if (t.isEmpty) return;
-    _tasks.add(
-      TaskItem(
-        id: _id(),
-        title: t,
-        createdAt: DateTime.now(),
-      ),
+    if (t.isEmpty) return '';
+    final TaskItem item = TaskItem(
+      id: _id(),
+      title: t,
+      createdAt: DateTime.now(),
     );
+    _tasks.add(item);
     notifyListeners();
     _persist();
+    return item.id;
   }
 
   /// 标记完成，同时触发奖励反馈
