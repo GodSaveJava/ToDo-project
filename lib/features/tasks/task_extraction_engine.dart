@@ -5,25 +5,26 @@ import 'models/task.dart';
 class TaskExtractionEngine {
   const TaskExtractionEngine();
 
-  static const int _maxSuggestions = 3;
+  // Allow richer plans than fixed "3 steps", while still keeping UI manageable.
+  static const int _maxSuggestions = 8;
 
-  static const String _wStep = '\u6b65'; // 步
-  static const String _wDi = '\u7b2c'; // 第
-  static const String _wNext = '\u4e0b\u4e00\u6b65'; // 下一步
-  static const String _wThen = '\u63a5\u4e0b\u6765'; // 接下来
-  static const String _wFirst = '\u9996\u5148'; // 首先
-  static const String _wStepTitle = '\u6b65\u9aa4'; // 步骤
-  static const String _wYouCan = '\u4f60\u53ef\u4ee5'; // 你可以
-  static const String _wWeFirst = '\u6211\u4eec\u5148'; // 我们先
-  static const String _wYouFirst = '\u4f60\u5148'; // 你先
-  static const String _wXian = '\u5148'; // 先
-  static const String _wThenDo = '\u7136\u540e'; // 然后
-  static const String _wJiezhe = '\u63a5\u7740'; // 接着
-  static const String _wLast = '\u6700\u540e'; // 最后
-  static const String _wSuggest = '\u5efa\u8bae\u4f60'; // 建议你
-  static const String _wCanFirst = '\u53ef\u4ee5\u5148'; // 可以先
-  static const String _wXianBa = '\u5148\u628a'; // 先把
-  static const String _wXianJiang = '\u5148\u5c06'; // 先将
+  static const String _wStep = '\u6b65';
+  static const String _wDi = '\u7b2c';
+  static const String _wNext = '\u4e0b\u4e00\u6b65';
+  static const String _wThen = '\u63a5\u4e0b\u6765';
+  static const String _wFirst = '\u9996\u5148';
+  static const String _wStepTitle = '\u6b65\u9aa4';
+  static const String _wYouCan = '\u4f60\u53ef\u4ee5';
+  static const String _wWeFirst = '\u6211\u4eec\u5148';
+  static const String _wYouFirst = '\u4f60\u5148';
+  static const String _wXian = '\u5148';
+  static const String _wThenDo = '\u7136\u540e';
+  static const String _wJiezhe = '\u63a5\u7740';
+  static const String _wLast = '\u6700\u540e';
+  static const String _wSuggest = '\u5efa\u8bae\u4f60';
+  static const String _wCanFirst = '\u53ef\u4ee5\u5148';
+  static const String _wXianBa = '\u5148\u628a';
+  static const String _wXianJiang = '\u5148\u5c06';
 
   List<String> extractFromLatestAiReply(List<ChatMessage> messages) {
     final List<ChatMessage> aiMessages =
@@ -33,16 +34,24 @@ class TaskExtractionEngine {
   }
 
   List<String> _extractFromText(String text) {
-    final Set<String> results = <String>{};
     final String normalizedText = _normalizeAiText(text);
+    final List<String> ordered = <String>[];
+    final Set<String> fingerprints = <String>{};
 
     void addCandidate(String? raw) {
-      final String? title = _toTaskTitle(raw);
-      if (title == null) return;
-      results.add(title);
+      for (final String piece in _splitCandidate(raw)) {
+        final String? title = _toTaskTitle(piece);
+        if (title == null) continue;
+        final String fingerprint = _fingerprint(title);
+        if (fingerprint.isEmpty) continue;
+        if (fingerprints.add(fingerprint)) {
+          ordered.add(title);
+          if (ordered.length >= _maxSuggestions) return;
+        }
+      }
     }
 
-    // 1) Chinese step blocks: 第一步... 第二步... 第三步...
+    // 1) Chinese step blocks: 第一步... 第二步...
     final RegExp stepCn = RegExp(
       '(?:$_wDi[\\u4e00-\\u5341\\d]+$_wStep)\\s*[\\uFF1A:\\)]?\\s*([\\s\\S]*?)'
       '(?=(?:$_wDi[\\u4e00-\\u5341\\d]+$_wStep\\s*[\\uFF1A:\\)]?)|\$)',
@@ -50,9 +59,7 @@ class TaskExtractionEngine {
     );
     for (final Match match in stepCn.allMatches(normalizedText)) {
       addCandidate(match.group(1));
-      if (results.length >= _maxSuggestions) {
-        return results.take(_maxSuggestions).toList();
-      }
+      if (ordered.length >= _maxSuggestions) return ordered.take(_maxSuggestions).toList();
     }
 
     // 2) English step blocks: Step 1 ... Step 2 ...
@@ -63,9 +70,7 @@ class TaskExtractionEngine {
     );
     for (final Match match in stepEn.allMatches(normalizedText)) {
       addCandidate(match.group(1));
-      if (results.length >= _maxSuggestions) {
-        return results.take(_maxSuggestions).toList();
-      }
+      if (ordered.length >= _maxSuggestions) return ordered.take(_maxSuggestions).toList();
     }
 
     final List<String> lines = normalizedText
@@ -76,21 +81,16 @@ class TaskExtractionEngine {
 
     // 3) Numbered / bullet lines.
     for (final String line in lines) {
-      final Match? numbered =
-          RegExp(r'^\d+\s*[\.、\)\]）]\s*(.+)$').firstMatch(line);
+      final Match? numbered = RegExp(r'^\d+\s*[\.、\)\]）]\s*(.+)$').firstMatch(line);
       if (numbered != null) addCandidate(numbered.group(1));
 
-      final Match? cnNumbered =
-          RegExp(r'^[一二三四五六七八九十]+\s*[、.]\s*(.+)$').firstMatch(line);
+      final Match? cnNumbered = RegExp(r'^[一二三四五六七八九十]+\s*[、.．]\s*(.+)$').firstMatch(line);
       if (cnNumbered != null) addCandidate(cnNumbered.group(1));
 
-      final Match? bullet =
-          RegExp(r'^[\*\-•—–✅☑︎]+\s*(.+)$').firstMatch(line);
+      final Match? bullet = RegExp(r'^[\*\-\u2022\u2023\u25e6\u2043]+\s*(.+)$').firstMatch(line);
       if (bullet != null) addCandidate(bullet.group(1));
 
-      if (results.length >= _maxSuggestions) {
-        return results.take(_maxSuggestions).toList();
-      }
+      if (ordered.length >= _maxSuggestions) return ordered.take(_maxSuggestions).toList();
     }
 
     // 4) Header-only line + next content line.
@@ -101,12 +101,23 @@ class TaskExtractionEngine {
       if (!headerOnly.hasMatch(lines[i])) continue;
       final String? next = _nextNonEmpty(lines, start: i + 1);
       addCandidate(next);
-      if (results.length >= _maxSuggestions) {
-        return results.take(_maxSuggestions).toList();
+      if (ordered.length >= _maxSuggestions) return ordered.take(_maxSuggestions).toList();
+    }
+
+    // 5) Fallback by clauses for one-paragraph AI replies.
+    if (ordered.length < 2) {
+      final List<String> clauses = normalizedText
+          .split(RegExp('[\\n\\u3002\\uFF1B;]'))
+          .map((String c) => c.trim())
+          .where((String c) => c.isNotEmpty)
+          .toList();
+      for (final String clause in clauses) {
+        addCandidate(clause);
+        if (ordered.length >= _maxSuggestions) break;
       }
     }
 
-    return results.take(_maxSuggestions).toList();
+    return ordered.take(_maxSuggestions).toList();
   }
 
   static String _normalizeAiText(String text) {
@@ -127,6 +138,32 @@ class TaskExtractionEngine {
       if (value.isNotEmpty) return value;
     }
     return null;
+  }
+
+  static List<String> _splitCandidate(String? raw) {
+    final String value = (raw ?? '').trim();
+    if (value.isEmpty) return const <String>[];
+
+    final List<String> parts = value
+        .split(RegExp(
+          '\\s*(?:'
+          '\\u3001|,|\\uFF0C|'
+          '\\u7136\\u540e|\\u5e76\\u4e14|\\u4e26\\u4e14|\\u518d|\\u540c\\u65f6|'
+          'then|and then|and|next'
+          ')\\s*',
+          caseSensitive: false,
+        ))
+        .map((String s) => s.trim())
+        .where((String s) => s.isNotEmpty)
+        .toList();
+    return parts.isEmpty ? <String>[value] : parts;
+  }
+
+  static String _fingerprint(String value) {
+    return value
+        .toLowerCase()
+        .replaceAll(RegExp(r'\s+'), '')
+        .replaceAll(RegExp(r'[^\w\u4e00-\u9fff]'), '');
   }
 
   static String? _toTaskTitle(String? raw) {
@@ -155,8 +192,8 @@ class TaskExtractionEngine {
     }
 
     value = value
-        .replaceAll(RegExp(r'^[\-\*•\(\[\{,.:;]+'), '')
-        .replaceAll(RegExp(r'[\-\*•\)\]\},.:;]+$'), '')
+        .replaceAll(RegExp(r'^[\-\*\u2022\(\[\{,.:;]+'), '')
+        .replaceAll(RegExp(r'[\-\*\u2022\)\]\},.:;]+$'), '')
         .replaceAll(RegExp('^[\\uFF0C\\u3002\\uFF1A\\uFF1B]+'), '')
         .replaceAll(RegExp('[\\uFF0C\\u3002\\uFF1A\\uFF1B]+\$'), '')
         .trim();
