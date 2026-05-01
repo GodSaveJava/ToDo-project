@@ -100,7 +100,7 @@ class _TaskSuggestionBar extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final taskCtrl = ref.watch(taskControllerProvider);
     final existingTitles = taskCtrl.tasks.map((t) => t.title.trim()).toSet();
-    final unique = suggestions
+    final List<String> unique = suggestions
         .map((s) => s.trim())
         .where((s) => s.isNotEmpty && !existingTitles.contains(s))
         .toList();
@@ -109,7 +109,11 @@ class _TaskSuggestionBar extends ConsumerWidget {
         ? '\u6ca1\u6709\u65b0\u7684\u4efb\u52a1\u9700\u8981\u52a0\u5165'
         : '\u68c0\u6d4b\u5230\u4efb\u52a1\u5efa\u8bae\uff0c\u8981\u52a0\u5165\u4efb\u52a1\u6e05\u5355\u5417\uff1f';
 
-    final preview = unique.isEmpty ? suggestions : unique;
+    final List<String> preview = unique.isEmpty ? suggestions : unique;
+    final int previewCount = preview.length > 5 ? 5 : preview.length;
+    final int hiddenCount = preview.length - previewCount;
+    final String previewText = preview.take(previewCount).join('\u3001');
+    final String suffix = hiddenCount > 0 ? ' +$hiddenCount' : '';
 
     return Container(
       width: double.infinity,
@@ -124,7 +128,7 @@ class _TaskSuggestionBar extends ConsumerWidget {
                 Text(title, style: const TextStyle(color: Colors.white70, fontSize: 13)),
                 const SizedBox(height: 6),
                 Text(
-                  preview.take(3).join('\u3001'),
+                  '$previewText$suffix',
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(color: Colors.white54, fontSize: 12, height: 1.3),
@@ -151,13 +155,13 @@ class _TaskSuggestionBar extends ConsumerWidget {
             onPressed: unique.isEmpty
                 ? null
                 : () {
-                    for (final t in unique.take(3)) {
+                    for (final t in unique) {
                       taskCtrl.addTask(t);
                     }
                     ref.read(chatControllerProvider).clearTaskSuggestions();
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
-                        content: Text('\u5df2\u52a0\u5165 ${unique.take(3).length} \u4e2a\u4efb\u52a1'),
+                        content: Text('\u5df2\u52a0\u5165 ${unique.length} \u4e2a\u4efb\u52a1'),
                         duration: const Duration(seconds: 2),
                       ),
                     );
