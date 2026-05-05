@@ -16,32 +16,30 @@ class SettingsPage extends ConsumerWidget {
     final auth = ref.watch(authControllerProvider);
 
     return Scaffold(
-      backgroundColor: AppTokens.bg0,
+      backgroundColor: Colors.transparent,
       appBar: AppBar(
-        backgroundColor: AppTokens.bg1,
-        title: const Text('设置', style: TextStyle(color: Colors.white, fontSize: 18)),
-        elevation: 0,
+        title: const Text('设置'),
       ),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(14, 8, 14, 16),
         children: [
-          const _SectionTitle('账号'),
           _Card(
             child: ListTile(
+              leading: const CircleAvatar(
+                backgroundColor: AppTokens.bg2,
+                child: Icon(Icons.person_outline, color: AppTokens.accentMint),
+              ),
               title: Text(
                 auth.isAuthenticated ? '已登录' : '未登录',
-                style: const TextStyle(color: Colors.white),
+                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
               ),
               subtitle: Text(
                 auth.session?.phone != null && auth.session!.phone!.trim().isNotEmpty
                     ? _maskPhone(auth.session!.phone!)
                     : '手机号已隐藏',
-                style: TextStyle(
-                  color: Colors.white.withAlpha(128),
-                  fontSize: 12,
-                ),
+                style: const TextStyle(color: Colors.white60, fontSize: 12),
               ),
-              trailing: TextButton(
+              trailing: FilledButton.tonal(
                 onPressed: auth.isAuthenticated
                     ? () async {
                         final ok = await _confirmSignOut(context);
@@ -49,44 +47,46 @@ class SettingsPage extends ConsumerWidget {
                         await ref.read(authControllerProvider).signOut();
                       }
                     : null,
-                child: Text(
-                  auth.isSigningOut ? '退出中…' : '退出登录',
-                  style: const TextStyle(color: AppTokens.accentPink),
+                style: FilledButton.styleFrom(
+                  foregroundColor: AppTokens.accentPink,
+                  backgroundColor: AppTokens.accentPink.withValues(alpha: 0.14),
                 ),
+                child: Text(auth.isSigningOut ? '退出中' : '退出'),
               ),
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
           const _SectionTitle('AI 语气'),
           _Card(
-            child: RadioGroup<AiTone>(
-              groupValue: settings.tone,
-              onChanged: (v) {
-                if (v != null) {
-                  ref.read(settingsControllerProvider).setTone(v);
-                }
-              },
+            child: Padding(
+              padding: const EdgeInsets.all(6),
               child: Column(
                 children: AiTone.values.map((tone) {
                   final labels = {
                     AiTone.warm: '温暖陪伴',
-                    AiTone.humorous: '幽默逗趣',
+                    AiTone.humorous: '轻松幽默',
                     AiTone.calm: '平静理性',
                   };
-                  return RadioListTile<AiTone>(
-                    value: tone,
+                  final selected = settings.tone == tone;
+                  return ListTile(
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    tileColor: selected ? AppTokens.accentBlue.withValues(alpha: 0.14) : null,
+                    leading: Icon(
+                      selected ? Icons.radio_button_checked : Icons.radio_button_off,
+                      color: selected ? AppTokens.accentBlue : Colors.white54,
+                    ),
                     title: Text(
                       labels[tone] ?? tone.name,
                       style: const TextStyle(color: Colors.white),
                     ),
-                    activeColor: AppTokens.accentBlue,
+                    onTap: () => ref.read(settingsControllerProvider).setTone(tone),
                   );
                 }).toList(),
               ),
             ),
           ),
-          const SizedBox(height: 16),
-          const _SectionTitle('语音'),
+          const SizedBox(height: 12),
+          const _SectionTitle('语音与提醒'),
           _Card(
             child: Column(
               children: [
@@ -94,10 +94,7 @@ class SettingsPage extends ConsumerWidget {
                   title: const Text('识别语言', style: TextStyle(color: Colors.white)),
                   subtitle: Text(
                     _localeLabel(settings.voiceLocale),
-                    style: TextStyle(
-                      color: Colors.white.withAlpha(128),
-                      fontSize: 12,
-                    ),
+                    style: const TextStyle(color: Colors.white60, fontSize: 12),
                   ),
                   trailing: PopupMenuButton<String>(
                     color: AppTokens.bg1,
@@ -116,19 +113,16 @@ class SettingsPage extends ConsumerWidget {
                         child: Text('English (US)', style: TextStyle(color: Colors.white)),
                       ),
                     ],
-                    child: const Icon(Icons.language, color: Colors.white54),
+                    child: const Icon(Icons.language, color: Colors.white70),
                   ),
                 ),
                 const Divider(height: 1, color: Colors.white12),
                 SwitchListTile(
                   value: settings.enableTts,
                   title: const Text('启用 AI 语音朗读', style: TextStyle(color: Colors.white)),
-                  subtitle: Text(
-                    '开发中：后续接入 TTS',
-                    style: TextStyle(
-                      color: Colors.white.withAlpha(128),
-                      fontSize: 12,
-                    ),
+                  subtitle: const Text(
+                    '开发中：当前为占位开关',
+                    style: TextStyle(color: Colors.white60, fontSize: 12),
                   ),
                   activeThumbColor: AppTokens.accentBlue,
                   onChanged: (v) => ref.read(settingsControllerProvider).setEnableTts(v),
@@ -136,26 +130,27 @@ class SettingsPage extends ConsumerWidget {
               ],
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
           const _SectionTitle('动效强度'),
           _Card(
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              child: Row(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('低', style: TextStyle(color: Colors.white54)),
-                  Expanded(
-                    child: Slider(
-                      value: settings.animationIntensity,
-                      min: 0,
-                      max: 1,
-                      divisions: 4,
-                      activeColor: AppTokens.accentIndigo,
-                      onChanged: (v) =>
-                          ref.read(settingsControllerProvider).setAnimationIntensity(v),
-                    ),
+                  Text(
+                    '当前：${(settings.animationIntensity * 100).round()}%',
+                    style: const TextStyle(color: Colors.white70, fontSize: 12),
                   ),
-                  const Text('高', style: TextStyle(color: Colors.white54)),
+                  Slider(
+                    value: settings.animationIntensity,
+                    min: 0,
+                    max: 1,
+                    divisions: 4,
+                    activeColor: AppTokens.accentIndigo,
+                    onChanged: (v) =>
+                        ref.read(settingsControllerProvider).setAnimationIntensity(v),
+                  ),
                 ],
               ),
             ),
@@ -177,9 +172,9 @@ class _SectionTitle extends StatelessWidget {
       child: Text(
         title,
         style: const TextStyle(
-          color: Colors.white54,
+          color: Colors.white70,
           fontSize: 13,
-          fontWeight: FontWeight.w600,
+          fontWeight: FontWeight.w700,
         ),
       ),
     );
@@ -194,8 +189,9 @@ class _Card extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       decoration: BoxDecoration(
-        color: AppTokens.bg1,
+        color: AppTokens.bgCard.withValues(alpha: 0.9),
         borderRadius: BorderRadius.circular(AppTokens.rCard),
+        border: AppTokens.appBorder(0.16),
       ),
       child: child,
     );
@@ -225,21 +221,23 @@ Future<bool> _confirmSignOut(BuildContext context) async {
       backgroundColor: AppTokens.bg1,
       title: const Text('退出登录？', style: TextStyle(color: Colors.white)),
       content: const Text(
-        '退出后需要重新获取验证码才能登录。',
+        '退出后需要重新获取验证码登录。',
         style: TextStyle(color: Colors.white70),
       ),
       actions: [
         TextButton(
           onPressed: () => Navigator.of(ctx).pop(false),
-          child: const Text('取消', style: TextStyle(color: Colors.white70)),
+          child: const Text('取消'),
         ),
-        TextButton(
+        FilledButton.tonal(
+          style: FilledButton.styleFrom(
+            foregroundColor: AppTokens.accentPink,
+          ),
           onPressed: () => Navigator.of(ctx).pop(true),
-          child: const Text('退出登录', style: TextStyle(color: AppTokens.accentPink)),
+          child: const Text('退出登录'),
         ),
       ],
     ),
   );
   return res ?? false;
 }
-

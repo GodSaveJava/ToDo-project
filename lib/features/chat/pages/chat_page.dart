@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../app/theme/app_tokens.dart';
 import '../../chat/chat_providers.dart';
 import '../../chat/models/message.dart';
 import '../../tasks/task_providers.dart';
-import '../../../app/theme/app_tokens.dart';
 
 class ChatPage extends ConsumerStatefulWidget {
   const ChatPage({super.key});
@@ -31,17 +31,16 @@ class _ChatPageState extends ConsumerState<ChatPage> {
     chat.addUserMessage(text);
     _controller.clear();
     chat.requestAiReply();
-    Future.delayed(const Duration(milliseconds: 100), _scrollToBottom);
+    Future.delayed(const Duration(milliseconds: 120), _scrollToBottom);
   }
 
   void _scrollToBottom() {
-    if (_scrollController.hasClients) {
-      _scrollController.animateTo(
-        _scrollController.position.maxScrollExtent,
-        duration: AppTokens.dBase,
-        curve: AppTokens.curve,
-      );
-    }
+    if (!_scrollController.hasClients) return;
+    _scrollController.animateTo(
+      _scrollController.position.maxScrollExtent,
+      duration: AppTokens.dBase,
+      curve: AppTokens.curve,
+    );
   }
 
   @override
@@ -50,42 +49,106 @@ class _ChatPageState extends ConsumerState<ChatPage> {
     final messages = chat.messages;
 
     return Scaffold(
-      backgroundColor: AppTokens.bg0,
+      backgroundColor: Colors.transparent,
       appBar: AppBar(
-        backgroundColor: AppTokens.bg1,
-        title: const Text('和 AI 聊聊', style: TextStyle(color: Colors.white, fontSize: 18)),
-        elevation: 0,
+        title: const Text('AI 对话'),
         actions: [
           IconButton(
-            icon: const Icon(Icons.delete_outline, color: Colors.white54),
+            icon: const Icon(Icons.delete_outline),
+            tooltip: '清空对话',
             onPressed: () => ref.read(chatControllerProvider).clearHistory(),
           ),
         ],
       ),
       body: Column(
         children: [
+          const _TopHint(),
           Expanded(
             child: messages.isEmpty
                 ? const _EmptyState()
                 : ListView.builder(
                     controller: _scrollController,
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                    padding: const EdgeInsets.fromLTRB(14, 8, 14, 16),
                     itemCount: messages.length,
                     itemBuilder: (context, i) => _BubbleItem(message: messages[i]),
                   ),
           ),
           if (chat.isLoading)
-            const LinearProgressIndicator(color: AppTokens.accentBlue, minHeight: 2),
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 16),
+              child: LinearProgressIndicator(
+                color: AppTokens.accentBlue,
+                minHeight: 3,
+                borderRadius: BorderRadius.all(Radius.circular(999)),
+              ),
+            ),
           if (chat.errorMessage.isNotEmpty)
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-              child: Text(chat.errorMessage,
-                  style: const TextStyle(color: AppTokens.accentPink, fontSize: 13)),
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+              child: _InfoChip(
+                color: AppTokens.accentPink,
+                text: chat.errorMessage,
+              ),
             ),
           if (chat.taskSuggestions.isNotEmpty)
             _TaskSuggestionBar(suggestions: chat.taskSuggestions),
           _InputBar(controller: _controller, onSend: _send),
         ],
+      ),
+    );
+  }
+}
+
+class _TopHint extends StatelessWidget {
+  const _TopHint();
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 6, 14, 4),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: AppTokens.bgCard.withValues(alpha: 0.86),
+          borderRadius: BorderRadius.circular(14),
+          border: AppTokens.appBorder(0.14),
+        ),
+        child: const Row(
+          children: [
+            Icon(Icons.auto_awesome, size: 16, color: AppTokens.accentMint),
+            SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                '告诉我你现在卡住的点，我会帮你拆成下一步。',
+                style: TextStyle(color: Colors.white70, fontSize: 12),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _InfoChip extends StatelessWidget {
+  const _InfoChip({required this.color, required this.text});
+
+  final Color color;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: color.withValues(alpha: 0.35)),
+      ),
+      child: Text(
+        text,
+        style: const TextStyle(color: Colors.white, fontSize: 12),
       ),
     );
   }
@@ -122,10 +185,10 @@ class _TaskSuggestionBarState extends ConsumerState<_TaskSuggestionBar> {
   }) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('\u5df2\u52a0\u5165 $count \u4e2a\u4efb\u52a1'),
+        content: Text('已加入 $count 个任务'),
         duration: const Duration(seconds: 4),
         action: SnackBarAction(
-          label: '\u64a4\u9500',
+          label: '撤销',
           onPressed: () {
             final taskCtrl = ref.read(taskControllerProvider);
             for (final String id in addedIds) {
@@ -155,7 +218,7 @@ class _TaskSuggestionBarState extends ConsumerState<_TaskSuggestionBar> {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final taskCtrl = ref.watch(taskControllerProvider);
     final existingTitles = taskCtrl.tasks.map((t) => t.title.trim()).toSet();
     final List<String> unique = widget.suggestions
@@ -164,139 +227,128 @@ class _TaskSuggestionBarState extends ConsumerState<_TaskSuggestionBar> {
         .toList();
     _syncSelection(unique);
 
-    final title = unique.isEmpty
-        ? '\u6ca1\u6709\u65b0\u7684\u4efb\u52a1\u9700\u8981\u52a0\u5165'
-        : '\u68c0\u6d4b\u5230\u4efb\u52a1\u5efa\u8bae\uff0c\u8981\u52a0\u5165\u4efb\u52a1\u6e05\u5355\u5417\uff1f';
-
     final List<String> preview = unique.isEmpty ? widget.suggestions : unique;
     final int previewCount = preview.length > 5 ? 5 : preview.length;
     final int hiddenCount = preview.length - previewCount;
-    final String previewText = preview.take(previewCount).join('\u3001');
+    final String previewText = preview.take(previewCount).join('、');
     final String suffix = hiddenCount > 0 ? ' +$hiddenCount' : '';
     final List<String> recommended = unique.take(3).toList();
     final List<String> selectedTitles =
         unique.where((String t) => _selected.contains(t)).toList();
 
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
-      color: AppTokens.bg1,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Expanded(
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 8, 14, 0),
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+        decoration: BoxDecoration(
+          color: AppTokens.bgCard.withValues(alpha: 0.92),
+          borderRadius: BorderRadius.circular(14),
+          border: AppTokens.appBorder(0.18),
+          boxShadow: const [AppTokens.cardShadow],
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.task_alt, size: 16, color: AppTokens.accentMint),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    unique.isEmpty ? '没有新的任务建议' : '我帮你拆好了下一步，要加入任务清单吗？',
+                    style: const TextStyle(color: Colors.white, fontSize: 13),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              '$previewText$suffix',
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: Colors.white60, fontSize: 12, height: 1.3),
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                TextButton(
+                  onPressed: () => ref.read(chatControllerProvider).clearTaskSuggestions(),
+                  child: const Text('不用'),
+                ),
+                const Spacer(),
+                TextButton(
+                  onPressed: unique.isEmpty
+                      ? null
+                      : () => setState(() => _expanded = !_expanded),
+                  child: Text(_expanded ? '收起精细选择' : '查看更多/精细选择'),
+                ),
+                const SizedBox(width: 8),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppTokens.accentIndigo,
+                    foregroundColor: Colors.white,
+                  ),
+                  onPressed: unique.isEmpty
+                      ? null
+                      : () => _addTitles(context: context, titles: recommended),
+                  child: const Text('一键加入（推荐）'),
+                ),
+              ],
+            ),
+            if (_expanded && unique.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: AppTokens.bg2,
+                  borderRadius: BorderRadius.circular(12),
+                  border: AppTokens.appBorder(0.12),
+                ),
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(title, style: const TextStyle(color: Colors.white70, fontSize: 13)),
+                    for (final String task in unique)
+                      CheckboxListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        value: _selected.contains(task),
+                        activeColor: AppTokens.accentBlue,
+                        checkColor: Colors.white,
+                        controlAffinity: ListTileControlAffinity.leading,
+                        title: Text(
+                          task,
+                          style: const TextStyle(color: Colors.white70, fontSize: 13),
+                        ),
+                        onChanged: (bool? value) {
+                          setState(() {
+                            if (value == true) {
+                              _selected.add(task);
+                            } else {
+                              _selected.remove(task);
+                            }
+                          });
+                        },
+                      ),
                     const SizedBox(height: 6),
-                    Text(
-                      '$previewText$suffix',
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: Colors.white54, fontSize: 12, height: 1.3),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppTokens.accentBlue,
+                          foregroundColor: AppTokens.bg0,
+                        ),
+                        onPressed: selectedTitles.isEmpty
+                            ? null
+                            : () => _addTitles(context: context, titles: selectedTitles),
+                        child: Text('加入已选（${selectedTitles.length}）'),
+                      ),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(width: 8),
-              TextButton(
-                onPressed: () => ref.read(chatControllerProvider).clearTaskSuggestions(),
-                child: const Text(
-                  '\u4e0d\u7528',
-                  style: TextStyle(color: Colors.white54, fontSize: 13),
-                ),
-              ),
-              const SizedBox(width: 4),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppTokens.accentIndigo,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                    ),
-                    onPressed: unique.isEmpty
-                        ? null
-                        : () => _addTitles(context: context, titles: recommended),
-                    child: const Text('\u4e00\u952e\u52a0\u5165\uff08\u63a8\u8350\uff09'),
-                  ),
-                  const SizedBox(height: 6),
-                  TextButton(
-                    onPressed: unique.isEmpty
-                        ? null
-                        : () => setState(() => _expanded = !_expanded),
-                    child: Text(
-                      _expanded
-                          ? '\u6536\u8d77\u7cbe\u7ec6\u9009\u62e9'
-                          : '\u67e5\u770b\u66f4\u591a\u002f\u7cbe\u7ec6\u9009\u62e9',
-                      style: const TextStyle(color: Colors.white54, fontSize: 12),
-                    ),
-                  ),
-                ],
-              ),
             ],
-          ),
-          if (_expanded && unique.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: AppTokens.bg2,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Column(
-                children: [
-                  for (final String t in unique)
-                    CheckboxListTile(
-                      dense: true,
-                      contentPadding: EdgeInsets.zero,
-                      value: _selected.contains(t),
-                      activeColor: AppTokens.accentIndigo,
-                      checkColor: Colors.white,
-                      controlAffinity: ListTileControlAffinity.leading,
-                      title: Text(
-                        t,
-                        style: const TextStyle(color: Colors.white70, fontSize: 13),
-                      ),
-                      onChanged: (bool? v) {
-                        setState(() {
-                          if (v == true) {
-                            _selected.add(t);
-                          } else {
-                            _selected.remove(t);
-                          }
-                        });
-                      },
-                    ),
-                  const SizedBox(height: 6),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: ElevatedButton(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppTokens.accentBlue,
-                        foregroundColor: Colors.white,
-                      ),
-                      onPressed: selectedTitles.isEmpty
-                          ? null
-                          : () => _addTitles(
-                                context: context,
-                                titles: selectedTitles,
-                              ),
-                      child: Text(
-                        '\u52a0\u5165\u5df2\u9009\uff08${selectedTitles.length}\uff09',
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
           ],
-        ],
+        ),
       ),
     );
   }
@@ -308,30 +360,34 @@ class _BubbleItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isUser = message.role == ChatRole.user;
+    final bool isUser = message.role == ChatRole.user;
     return Align(
       alignment: isUser ? Alignment.centerRight : Alignment.centerLeft,
       child: Container(
         margin: const EdgeInsets.symmetric(vertical: 6),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.75),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.78),
         decoration: BoxDecoration(
           gradient: isUser
-              ? AppTokens.primaryGradient
-              : const LinearGradient(colors: [Color(0xFF1E1A35), Color(0xFF1E1A35)]),
+              ? const LinearGradient(
+                  colors: [AppTokens.accentIndigo, AppTokens.accentBlue],
+                )
+              : null,
+          color: isUser ? null : AppTokens.bgCard,
           borderRadius: BorderRadius.only(
             topLeft: const Radius.circular(AppTokens.rBubble),
             topRight: const Radius.circular(AppTokens.rBubble),
-            bottomLeft: Radius.circular(isUser ? AppTokens.rBubble : 4),
-            bottomRight: Radius.circular(isUser ? 4 : AppTokens.rBubble),
+            bottomLeft: Radius.circular(isUser ? AppTokens.rBubble : 6),
+            bottomRight: Radius.circular(isUser ? 6 : AppTokens.rBubble),
           ),
+          border: isUser ? null : AppTokens.appBorder(0.16),
         ),
         child: Text(
           message.text,
-          style: TextStyle(
-            color: isUser ? Colors.white : Colors.white.withAlpha(230),
+          style: const TextStyle(
+            color: Colors.white,
             fontSize: 15,
-            height: 1.5,
+            height: 1.45,
           ),
         ),
       ),
@@ -346,43 +402,42 @@ class _InputBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-      color: AppTokens.bg1,
-      child: Row(
-        children: [
-          Expanded(
-            child: TextField(
-              controller: controller,
-              style: const TextStyle(color: Colors.white),
-              decoration: InputDecoration(
-                hintText: '说点什么吧～',
-                hintStyle: TextStyle(color: Colors.white.withAlpha(102)),
-                filled: true,
-                fillColor: AppTokens.bg2,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(AppTokens.rBubble),
-                  borderSide: BorderSide.none,
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 16),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+        decoration: BoxDecoration(
+          color: AppTokens.bgCard.withValues(alpha: 0.95),
+          borderRadius: BorderRadius.circular(22),
+          border: AppTokens.appBorder(0.15),
+          boxShadow: const [AppTokens.cardShadow],
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: controller,
+                style: const TextStyle(color: Colors.white),
+                decoration: const InputDecoration(
+                  hintText: '说说你现在在想什么…',
+                  hintStyle: TextStyle(color: Colors.white54),
+                  border: InputBorder.none,
+                  contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 8),
                 ),
-                contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                onSubmitted: (_) => onSend(),
               ),
-              onSubmitted: (_) => onSend(),
             ),
-          ),
-          const SizedBox(width: 8),
-          GestureDetector(
-            onTap: onSend,
-            child: Container(
-              width: 48,
-              height: 48,
-              decoration: const BoxDecoration(
-                gradient: AppTokens.primaryGradient,
-                shape: BoxShape.circle,
+            const SizedBox(width: 8),
+            IconButton.filled(
+              onPressed: onSend,
+              style: IconButton.styleFrom(
+                backgroundColor: AppTokens.accentBlue,
+                foregroundColor: AppTokens.bg0,
               ),
-              child: const Icon(Icons.send_rounded, color: Colors.white, size: 20),
+              icon: const Icon(Icons.send_rounded),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -393,17 +448,32 @@ class _EmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text('✨', style: TextStyle(fontSize: 48)),
-          SizedBox(height: 16),
-          Text('嘿，今天想聊点什么？', style: TextStyle(color: Colors.white54, fontSize: 16)),
-          SizedBox(height: 8),
-          Text('说说你在想的事情，我来帮你整理～',
-              style: TextStyle(color: Colors.white38, fontSize: 13)),
-        ],
+    return Center(
+      child: Container(
+        margin: const EdgeInsets.all(20),
+        padding: const EdgeInsets.all(24),
+        decoration: BoxDecoration(
+          color: AppTokens.bgCard.withValues(alpha: 0.88),
+          borderRadius: BorderRadius.circular(AppTokens.rLarge),
+          border: AppTokens.appBorder(0.16),
+        ),
+        child: const Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.forum_rounded, size: 42, color: AppTokens.accentMint),
+            SizedBox(height: 14),
+            Text(
+              '开始今天的第一轮对话',
+              style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w700),
+            ),
+            SizedBox(height: 8),
+            Text(
+              '你不用一次说清全部，我会帮你整理出下一步。',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: Colors.white70, fontSize: 13, height: 1.4),
+            ),
+          ],
+        ),
       ),
     );
   }

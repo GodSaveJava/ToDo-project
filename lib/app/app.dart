@@ -18,11 +18,29 @@ class ChatFlowApp extends StatelessWidget {
     return MaterialApp(
       title: 'ToDo',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData.dark().copyWith(
+      theme: ThemeData(
+        brightness: Brightness.dark,
         scaffoldBackgroundColor: AppTokens.bg0,
         colorScheme: const ColorScheme.dark(
           primary: AppTokens.accentBlue,
-          secondary: AppTokens.accentPink,
+          secondary: AppTokens.accentMint,
+          surface: AppTokens.bg1,
+        ),
+        textTheme: const TextTheme(
+          headlineSmall: TextStyle(fontWeight: FontWeight.w700, letterSpacing: -0.2),
+          titleMedium: TextStyle(fontWeight: FontWeight.w600),
+          bodyMedium: TextStyle(height: 1.35),
+        ),
+        appBarTheme: const AppBarTheme(
+          elevation: 0,
+          centerTitle: false,
+          backgroundColor: Colors.transparent,
+          foregroundColor: Colors.white,
+        ),
+        snackBarTheme: SnackBarThemeData(
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: AppTokens.bg2,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         ),
       ),
       home: const _AuthGate(),
@@ -80,45 +98,59 @@ class _MainShellState extends State<_MainShell> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: Stack(
-        children: [
-          IndexedStack(
-            index: _index,
-            children: _pages,
+    return Container(
+      decoration: const BoxDecoration(gradient: AppTokens.backgroundGradient),
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        body: Stack(
+          children: [
+            IndexedStack(
+              index: _index,
+              children: _pages,
+            ),
+            const RewardOverlay(),
+          ],
+        ),
+        bottomNavigationBar: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(AppTokens.rLarge),
+              child: NavigationBar(
+                height: 70,
+                labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+                backgroundColor: AppTokens.bgCard,
+                indicatorColor: AppTokens.accentBlue.withValues(alpha: 0.22),
+                selectedIndex: _index,
+                onDestinationSelected: (i) => setState(() => _index = i),
+                destinations: const [
+                  NavigationDestination(
+                    icon: Icon(Icons.chat_bubble_outline),
+                    selectedIcon: Icon(Icons.chat_bubble, color: AppTokens.accentBlue),
+                    label: '聊天',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.mic_none),
+                    selectedIcon: Icon(Icons.mic, color: AppTokens.accentMint),
+                    label: '语音',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.checklist_outlined),
+                    selectedIcon: Icon(Icons.checklist, color: AppTokens.accentIndigo),
+                    label: '任务',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.settings_outlined),
+                    selectedIcon: Icon(Icons.settings, color: AppTokens.accentPink),
+                    label: '设置',
+                  ),
+                ],
+              ),
+            ),
           ),
-          const RewardOverlay(),
-        ],
-      ),
-      bottomNavigationBar: NavigationBar(
-        backgroundColor: AppTokens.bg1,
-        indicatorColor: AppTokens.accentIndigo.withAlpha(77),
-        selectedIndex: _index,
-        onDestinationSelected: (i) => setState(() => _index = i),
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.chat_bubble_outline),
-            selectedIcon: Icon(Icons.chat_bubble, color: AppTokens.accentBlue),
-            label: '聊天',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.mic_none),
-            selectedIcon: Icon(Icons.mic, color: AppTokens.accentPink),
-            label: '语音',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.checklist_outlined),
-            selectedIcon: Icon(Icons.checklist, color: AppTokens.accentIndigo),
-            label: '任务',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.settings_outlined),
-            selectedIcon: Icon(Icons.settings, color: Colors.white70),
-            label: '设置',
-          ),
-        ],
+        ),
       ),
     );
   }
 }
-

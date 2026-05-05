@@ -1,15 +1,12 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../app/theme/app_tokens.dart';
 import '../../chat/chat_providers.dart';
 import '../../chat/models/message.dart';
 import '../voice_providers.dart';
 import 'chat_bubble.dart';
 
-/// 聊天区域：
-/// - 展示历史“用户消息”（右侧）
-/// - 展示实时转写（底部一条临时气泡）
-/// - 展示错误（左侧 AI 气泡接住）
 class VoiceChatArea extends ConsumerWidget {
   const VoiceChatArea({super.key});
 
@@ -23,8 +20,14 @@ class VoiceChatArea extends ConsumerWidget {
     final typing = voice.currentText.trim();
     final showTyping = typing.isNotEmpty && voice.isListening;
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20),
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 16),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+      decoration: BoxDecoration(
+        color: AppTokens.bgCard,
+        borderRadius: BorderRadius.circular(AppTokens.rCard),
+        border: AppTokens.appBorder(),
+      ),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.end,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -32,19 +35,15 @@ class VoiceChatArea extends ConsumerWidget {
           if (error.isNotEmpty)
             Align(
               alignment: Alignment.centerLeft,
-              child: ChatBubble(
-                isUser: false,
-                text: error,
-                accentColor: Colors.redAccent.withAlpha(204),
-              ),
+              child: ChatBubble(isUser: false, text: error, accentColor: Colors.orangeAccent),
             ),
           if (messages.isEmpty && !showTyping)
             const Align(
               alignment: Alignment.centerLeft,
               child: ChatBubble(
                 isUser: false,
-                text: '今天想从哪一件小事开始呢？随便跟我说说～',
-                accentColor: Color(0xFFFFB4E6),
+                text: '你可以先说一件最小的事，比如“先打开文档”。',
+                accentColor: AppTokens.accentMint,
               ),
             )
           else
@@ -57,17 +56,10 @@ class VoiceChatArea extends ConsumerWidget {
                 itemBuilder: (context, index) {
                   final msg = messages[messages.length - 1 - index];
                   final isUser = msg.role == ChatRole.user;
-                  final accent = isUser
-                      ? const Color(0xFF87F5FF)
-                      : const Color(0xFFFFB4E6);
+                  final accent = isUser ? AppTokens.accentBlue : AppTokens.accentMint;
                   return Align(
-                    alignment:
-                        isUser ? Alignment.centerRight : Alignment.centerLeft,
-                    child: ChatBubble(
-                      isUser: isUser,
-                      text: msg.text,
-                      accentColor: accent,
-                    ),
+                    alignment: isUser ? Alignment.centerRight : Alignment.centerLeft,
+                    child: ChatBubble(isUser: isUser, text: msg.text, accentColor: accent),
                   );
                 },
               ),
@@ -76,14 +68,10 @@ class VoiceChatArea extends ConsumerWidget {
             const SizedBox(height: 10),
             Align(
               alignment: Alignment.centerRight,
-              child: ChatBubble(
-                isUser: true,
-                text: typing,
-                accentColor: const Color(0xFF87F5FF),
-              ),
+              child: ChatBubble(isUser: true, text: typing, accentColor: AppTokens.accentBlue),
             ),
           ],
-          const SizedBox(height: 16),
+          const SizedBox(height: 8),
         ],
       ),
     );
