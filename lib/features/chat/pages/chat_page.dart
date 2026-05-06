@@ -46,7 +46,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
             const _TopBar(),
             const SizedBox(height: 12),
             const _HeroCard(),
-            const SizedBox(height: 12),
+            const SizedBox(height: 10),
             Expanded(
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
@@ -126,9 +126,9 @@ class _TopBar extends StatelessWidget {
             width: 52,
             height: 52,
             decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.8),
+              color: Colors.white.withValues(alpha: 0.72),
               shape: BoxShape.circle,
-              border: AppTokens.appBorder(0.4),
+              border: AppTokens.appBorder(0.34),
               boxShadow: const [AppTokens.softShadow],
             ),
             child: const Icon(Icons.person, color: AppTokens.inkMuted),
@@ -148,15 +148,11 @@ class _HeroCard extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Container(
         width: double.infinity,
-        padding: const EdgeInsets.all(22),
+        padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
         decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [Color(0xFFF7F3FB), Color(0xFFF4EEF3)],
-          ),
-          borderRadius: BorderRadius.circular(34),
-          border: AppTokens.appBorder(0.3),
+          gradient: AppTokens.cardGradient,
+          borderRadius: BorderRadius.circular(28),
+          border: AppTokens.appBorder(0.32),
           boxShadow: const [AppTokens.cardShadow],
         ),
         child: const Column(
@@ -166,16 +162,16 @@ class _HeroCard extends StatelessWidget {
               children: [
                 Icon(Icons.favorite, color: AppTokens.accentBlue, size: 18),
                 SizedBox(width: 8),
-                Text('今日提醒', style: TextStyle(color: AppTokens.accentBlue, fontSize: 25)),
+                Text('今日提醒', style: TextStyle(color: AppTokens.accentBlue, fontSize: 15)),
               ],
             ),
-            SizedBox(height: 16),
+            SizedBox(height: 10),
             Text(
               '先做一件\n最小的事',
-              style: TextStyle(fontSize: 64, height: 1.06, fontWeight: FontWeight.w700),
+              style: TextStyle(fontSize: 40, height: 1.08, fontWeight: FontWeight.w700),
             ),
-            SizedBox(height: 10),
-            Text('小步骤，大改变。', style: TextStyle(fontSize: 30, color: AppTokens.inkMuted)),
+            SizedBox(height: 6),
+            Text('小步骤，大改变。', style: TextStyle(fontSize: 18, color: AppTokens.inkMuted)),
           ],
         ),
       ),
@@ -197,10 +193,9 @@ class _UserBubble extends StatelessWidget {
         margin: const EdgeInsets.only(top: 10, left: 90),
         padding: const EdgeInsets.fromLTRB(16, 14, 14, 10),
         decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            colors: [Color(0xFFE8D8F8), Color(0xFFE1D5F0)],
-          ),
+          color: Colors.white.withValues(alpha: 0.65),
           borderRadius: BorderRadius.circular(24),
+          border: AppTokens.appBorder(0.28),
           boxShadow: const [AppTokens.softShadow],
         ),
         child: Column(
@@ -236,9 +231,9 @@ class _AiBubble extends StatelessWidget {
             margin: const EdgeInsets.only(top: 10, right: 44),
             padding: const EdgeInsets.fromLTRB(16, 14, 14, 10),
             decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.92),
+              color: Colors.white.withValues(alpha: 0.78),
               borderRadius: BorderRadius.circular(24),
-              border: AppTokens.appBorder(0.4),
+              border: AppTokens.appBorder(0.30),
               boxShadow: const [AppTokens.softShadow],
             ),
             child: Column(
