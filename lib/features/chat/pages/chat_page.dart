@@ -44,7 +44,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
         child: Column(
           children: [
             const _TopBar(),
-            const SizedBox(height: 12),
+            const SizedBox(height: 10),
             const _HeroCard(),
             const SizedBox(height: 10),
             Expanded(
@@ -86,7 +86,10 @@ class _ChatPageState extends ConsumerState<ChatPage> {
             if (chat.errorMessage.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.fromLTRB(14, 8, 14, 0),
-                child: Text(chat.errorMessage, style: const TextStyle(color: Colors.redAccent)),
+                child: Text(
+                  chat.errorMessage,
+                  style: const TextStyle(color: Colors.redAccent),
+                ),
               ),
             _Composer(controller: _controller, onSend: _send),
           ],
@@ -155,23 +158,43 @@ class _HeroCard extends StatelessWidget {
           border: AppTokens.appBorder(0.32),
           boxShadow: const [AppTokens.cardShadow],
         ),
-        child: const Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        child: Row(
           children: [
-            Row(
-              children: [
-                Icon(Icons.favorite, color: AppTokens.accentBlue, size: 18),
-                SizedBox(width: 8),
-                Text('今日提醒', style: TextStyle(color: AppTokens.accentBlue, fontSize: 15)),
-              ],
+            const Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(Icons.favorite, color: AppTokens.accentBlue, size: 18),
+                      SizedBox(width: 8),
+                      Text('今日提醒', style: TextStyle(color: AppTokens.accentBlue, fontSize: 15)),
+                    ],
+                  ),
+                  SizedBox(height: 10),
+                  Text(
+                    '先做一件\n最小的事',
+                    style: TextStyle(fontSize: 40, height: 1.08, fontWeight: FontWeight.w700),
+                  ),
+                  SizedBox(height: 6),
+                  Text('小步骤，大改变。', style: TextStyle(fontSize: 18, color: AppTokens.inkMuted)),
+                ],
+              ),
             ),
-            SizedBox(height: 10),
-            Text(
-              '先做一件\n最小的事',
-              style: TextStyle(fontSize: 40, height: 1.08, fontWeight: FontWeight.w700),
+            const SizedBox(width: 12),
+            Container(
+              width: 88,
+              height: 88,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(22),
+                gradient: const LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [Color(0xFFEEDDF5), Color(0xFFF9E8EE)],
+                ),
+              ),
+              child: const Icon(Icons.local_florist_outlined, color: AppTokens.accentBlue, size: 34),
             ),
-            SizedBox(height: 6),
-            Text('小步骤，大改变。', style: TextStyle(fontSize: 18, color: AppTokens.inkMuted)),
           ],
         ),
       ),
@@ -193,9 +216,8 @@ class _UserBubble extends StatelessWidget {
         margin: const EdgeInsets.only(top: 10, left: 90),
         padding: const EdgeInsets.fromLTRB(16, 14, 14, 10),
         decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.65),
+          color: const Color(0xFFE9DDF7),
           borderRadius: BorderRadius.circular(24),
-          border: AppTokens.appBorder(0.28),
           boxShadow: const [AppTokens.softShadow],
         ),
         child: Column(
@@ -231,7 +253,7 @@ class _AiBubble extends StatelessWidget {
             margin: const EdgeInsets.only(top: 10, right: 44),
             padding: const EdgeInsets.fromLTRB(16, 14, 14, 10),
             decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.78),
+              color: Colors.white.withValues(alpha: 0.8),
               borderRadius: BorderRadius.circular(24),
               border: AppTokens.appBorder(0.30),
               boxShadow: const [AppTokens.softShadow],
@@ -261,7 +283,7 @@ class _TaskConfirmCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final cleaned = tasks.map((it) => it.trim()).where((it) => it.isNotEmpty).toList();
+    final cleaned = tasks.map((it) => it.trim()).where((it) => it.isNotEmpty).take(3).toList();
     return Container(
       margin: const EdgeInsets.only(top: 14),
       padding: const EdgeInsets.all(16),
@@ -276,17 +298,17 @@ class _TaskConfirmCard extends ConsumerWidget {
         children: [
           const Text('要把这些步骤加入你的任务清单吗？', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
           const SizedBox(height: 10),
-          ...cleaned.take(3).map(
-                (task) => Container(
-                  margin: const EdgeInsets.only(bottom: 8),
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.62),
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: Text(task, style: const TextStyle(fontSize: 15)),
-                ),
+          ...cleaned.map(
+            (task) => Container(
+              margin: const EdgeInsets.only(bottom: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.62),
+                borderRadius: BorderRadius.circular(14),
               ),
+              child: Text(task, style: const TextStyle(fontSize: 15)),
+            ),
+          ),
           const SizedBox(height: 8),
           Row(
             children: [

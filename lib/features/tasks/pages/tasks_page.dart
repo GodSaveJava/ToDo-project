@@ -146,7 +146,10 @@ class _ProgressCard extends StatelessWidget {
                   child: CustomPaint(
                     painter: _RingPainter(progress: ratio),
                     child: Center(
-                      child: Text('$percent%', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+                      child: Text(
+                        '$percent%',
+                        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+                      ),
                     ),
                   ),
                 ),
@@ -250,7 +253,7 @@ class _RewardCard extends StatelessWidget {
             children: [
               Icon(Icons.card_giftcard, color: Color(0xFFDD7F7F)),
               SizedBox(width: 8),
-              Text('完成任务，获得奖励！', style: TextStyle(fontWeight: FontWeight.w600)),
+              Text('完成3个任务，获得奖励！', style: TextStyle(fontWeight: FontWeight.w600)),
             ],
           ),
           const SizedBox(height: 10),

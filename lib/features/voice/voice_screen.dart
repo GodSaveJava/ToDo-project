@@ -48,7 +48,7 @@ class VoiceScreen extends ConsumerWidget {
                               SizedBox(height: 28),
                               Text('按住说话', style: TextStyle(fontSize: 40, fontWeight: FontWeight.w700)),
                               SizedBox(height: 8),
-                              Text('我在听…', style: TextStyle(fontSize: 26, color: AppTokens.inkMuted)),
+                              Text('我在听...', style: TextStyle(fontSize: 26, color: AppTokens.inkMuted)),
                               Spacer(),
                               _VoiceHintBar(),
                             ],
