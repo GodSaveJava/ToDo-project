@@ -1,67 +1,200 @@
-﻿import 'package:flutter/material.dart';
+import 'dart:ui';
+
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/theme/app_tokens.dart';
 import 'voice_providers.dart';
 import 'widgets/celebration_overlay.dart';
-import 'widgets/hold_to_talk_button.dart';
-import 'widgets/voice_chat_area.dart';
-import 'widgets/voice_header.dart';
 
 class VoiceScreen extends ConsumerWidget {
   const VoiceScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return const _VoiceScreenBody();
-  }
-}
-
-class _VoiceScreenBody extends ConsumerWidget {
-  const _VoiceScreenBody();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
     final service = ref.watch(voiceServiceProvider);
-
     return Scaffold(
-      body: Container(
-        decoration: const BoxDecoration(gradient: AppTokens.backgroundGradient),
-        child: SafeArea(
-          child: Stack(
-            children: [
-              const Column(
-                children: [
-                  SizedBox(height: 8),
-                  VoiceHeader(),
-                  SizedBox(height: 10),
-                  Expanded(child: VoiceChatArea()),
-                  _BottomBar(),
-                ],
-              ),
-              CelebrationOverlay(nonce: service.celebrationNonce),
-            ],
-          ),
+      backgroundColor: Colors.transparent,
+      body: SafeArea(
+        child: Stack(
+          children: [
+            Column(
+              children: [
+                const _VoiceTopBar(),
+                const SizedBox(height: 10),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(36),
+                      child: BackdropFilter(
+                        filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+                        child: Container(
+                          padding: const EdgeInsets.fromLTRB(20, 30, 20, 20),
+                          decoration: BoxDecoration(
+                            gradient: const LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [Color(0xE8F7F2F6), Color(0xDDF4EDF3)],
+                            ),
+                            border: AppTokens.appBorder(0.34),
+                            borderRadius: BorderRadius.circular(36),
+                            boxShadow: const [AppTokens.cardShadow],
+                          ),
+                          child: const Column(
+                            children: [
+                              SizedBox(height: 36),
+                              _MicHalo(),
+                              SizedBox(height: 28),
+                              Text('按住说话', style: TextStyle(fontSize: 40, fontWeight: FontWeight.w700)),
+                              SizedBox(height: 8),
+                              Text('我在听…', style: TextStyle(fontSize: 26, color: AppTokens.inkMuted)),
+                              Spacer(),
+                              _VoiceHintBar(),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+              ],
+            ),
+            CelebrationOverlay(nonce: service.celebrationNonce),
+          ],
         ),
       ),
     );
   }
 }
 
-class _BottomBar extends StatelessWidget {
-  const _BottomBar();
+class _VoiceTopBar extends StatelessWidget {
+  const _VoiceTopBar();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Padding(
+      padding: EdgeInsets.fromLTRB(16, 6, 16, 0),
+      child: Row(
+        children: [
+          _CircleIcon(icon: Icons.menu),
+          Expanded(
+            child: Column(
+              children: [
+                Text('语音助手', style: TextStyle(fontSize: 34, fontWeight: FontWeight.w700)),
+                SizedBox(height: 3),
+                Text('按住说话，释放发送', style: TextStyle(color: AppTokens.inkMuted, fontSize: 22)),
+              ],
+            ),
+          ),
+          _CircleIcon(icon: Icons.history),
+        ],
+      ),
+    );
+  }
+}
+
+class _MicHalo extends StatelessWidget {
+  const _MicHalo();
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      margin: const EdgeInsets.fromLTRB(16, 8, 16, 20),
-      padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
+      width: 210,
+      height: 210,
       decoration: BoxDecoration(
-        color: AppTokens.bgCard,
-        borderRadius: BorderRadius.circular(AppTokens.rCard),
-        border: AppTokens.appBorder(),
+        shape: BoxShape.circle,
+        boxShadow: [
+          BoxShadow(color: AppTokens.accentIndigo.withValues(alpha: 0.33), blurRadius: 50),
+        ],
       ),
-      child: const HoldToTalkButton(),
+      child: const Center(child: _PressToTalkOrb()),
+    );
+  }
+}
+
+class _VoiceHintBar extends StatelessWidget {
+  const _VoiceHintBar();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      decoration: BoxDecoration(
+        gradient: AppTokens.cardGradient,
+        border: AppTokens.appBorder(0.32),
+        borderRadius: BorderRadius.circular(22),
+      ),
+      child: const Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('深呼吸，慢慢说', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600)),
+                SizedBox(height: 4),
+                Text('我会认真听你说', style: TextStyle(color: AppTokens.inkMuted, fontSize: 17)),
+              ],
+            ),
+          ),
+          Icon(Icons.favorite, color: AppTokens.accentPink),
+        ],
+      ),
+    );
+  }
+}
+
+class _PressToTalkOrb extends ConsumerWidget {
+  const _PressToTalkOrb();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final service = ref.watch(voiceServiceProvider);
+    final active = service.isListening;
+    return GestureDetector(
+      onLongPressStart: (_) => service.startListening(),
+      onLongPressEnd: (_) => service.stopListening(),
+      onLongPressCancel: service.stopListening,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 220),
+        width: active ? 130 : 120,
+        height: active ? 130 : 120,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          gradient: AppTokens.primaryGradient,
+          boxShadow: [
+            BoxShadow(
+              color: AppTokens.accentBlue.withValues(alpha: active ? 0.45 : 0.25),
+              blurRadius: active ? 30 : 18,
+              spreadRadius: active ? 3 : 1,
+            ),
+          ],
+        ),
+        child: Icon(active ? Icons.mic : Icons.mic_none, color: Colors.white, size: 50),
+      ),
+    );
+  }
+}
+
+class _CircleIcon extends StatelessWidget {
+  const _CircleIcon({required this.icon});
+
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 44,
+      height: 44,
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.72),
+        shape: BoxShape.circle,
+        border: AppTokens.appBorder(0.4),
+        boxShadow: const [AppTokens.softShadow],
+      ),
+      child: Icon(icon, color: AppTokens.ink, size: 21),
     );
   }
 }

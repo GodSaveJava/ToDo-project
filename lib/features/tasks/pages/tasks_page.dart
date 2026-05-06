@@ -1,3 +1,6 @@
+import 'dart:math' as math;
+import 'dart:ui';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -12,38 +15,34 @@ class TasksPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final ctrl = ref.watch(taskControllerProvider);
-    final pending = ctrl.tasks.where((t) => !t.isDone).toList();
-    final done = ctrl.tasks.where((t) => t.isDone).toList();
+    final pending = ctrl.tasks.where((task) => !task.isDone).toList();
+    final done = ctrl.tasks.where((task) => task.isDone).toList();
 
     return Scaffold(
       backgroundColor: Colors.transparent,
-      appBar: AppBar(
-        title: const Text('任务清单'),
-      ),
-      body: ctrl.tasks.isEmpty
-          ? const _EmptyState()
-          : ListView(
-              padding: const EdgeInsets.fromLTRB(14, 8, 14, 14),
-              children: [
-                _SummaryCard(total: ctrl.tasks.length, done: done.length),
-                const SizedBox(height: 12),
-                if (pending.isNotEmpty) ...[
-                  const _SectionTitle('待完成'),
-                  ...pending.map((t) => _TaskTile(task: t, ctrl: ctrl)),
+      body: SafeArea(
+        child: Column(
+          children: [
+            _TopBar(onAdd: () => _showAddDialog(context, ref)),
+            const SizedBox(height: 10),
+            _ProgressCard(total: ctrl.tasks.length, done: done.length),
+            const SizedBox(height: 10),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                children: [
+                  const _SectionTitle('当前任务'),
+                  ...pending.map((task) => _TaskRow(task: task, ctrl: ctrl)),
+                  if (done.isNotEmpty) const _SectionTitle('已完成'),
+                  ...done.take(4).map((task) => _TaskRow(task: task, ctrl: ctrl)),
                   const SizedBox(height: 10),
+                  _RewardCard(done: done.length, total: ctrl.tasks.length),
+                  const SizedBox(height: 8),
                 ],
-                if (done.isNotEmpty) ...[
-                  const _SectionTitle('已完成'),
-                  ...done.map((t) => _TaskTile(task: t, ctrl: ctrl)),
-                ],
-              ],
+              ),
             ),
-      floatingActionButton: FloatingActionButton.extended(
-        backgroundColor: AppTokens.accentBlue,
-        foregroundColor: AppTokens.bg0,
-        icon: const Icon(Icons.add),
-        label: const Text('新增任务'),
-        onPressed: () => _showAddDialog(context, ref),
+          ],
+        ),
       ),
     );
   }
@@ -53,44 +52,61 @@ class TasksPage extends ConsumerWidget {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: AppTokens.bg1,
-        title: const Text('新建任务', style: TextStyle(color: Colors.white)),
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Text('新增任务'),
         content: TextField(
           controller: textCtrl,
-          autofocus: true,
-          style: const TextStyle(color: Colors.white),
-          decoration: InputDecoration(
-            hintText: '输入任务标题',
-            hintStyle: const TextStyle(color: Colors.white54),
-            filled: true,
-            fillColor: AppTokens.bg2,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: BorderSide.none,
-            ),
-          ),
-          onSubmitted: (v) {
-            if (v.trim().isNotEmpty) ref.read(taskControllerProvider).addTask(v.trim());
-            Navigator.pop(ctx);
-          },
+          decoration: const InputDecoration(hintText: '输入任务内容'),
+          onSubmitted: (_) => _submitTask(ctx, ref, textCtrl),
         ),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: AppTokens.accentIndigo,
-              foregroundColor: Colors.white,
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
+          FilledButton(onPressed: () => _submitTask(ctx, ref, textCtrl), child: const Text('添加')),
+        ],
+      ),
+    );
+  }
+
+  void _submitTask(BuildContext context, WidgetRef ref, TextEditingController ctrl) {
+    final title = ctrl.text.trim();
+    if (title.isNotEmpty) {
+      ref.read(taskControllerProvider).addTask(title);
+    }
+    Navigator.pop(context);
+  }
+}
+
+class _TopBar extends StatelessWidget {
+  const _TopBar({required this.onAdd});
+
+  final VoidCallback onAdd;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      child: Row(
+        children: [
+          const _CircleIcon(icon: Icons.menu),
+          const Expanded(
+            child: Column(
+              children: [
+                Text('我的任务', style: TextStyle(fontSize: 34, fontWeight: FontWeight.w700)),
+                SizedBox(height: 3),
+                Text('专注当下，完成更多', style: TextStyle(fontSize: 22, color: AppTokens.inkMuted)),
+              ],
             ),
-            onPressed: () {
-              if (textCtrl.text.trim().isNotEmpty) {
-                ref.read(taskControllerProvider).addTask(textCtrl.text.trim());
-              }
-              Navigator.pop(ctx);
-            },
-            child: const Text('添加'),
+          ),
+          InkWell(
+            onTap: onAdd,
+            borderRadius: BorderRadius.circular(999),
+            child: Ink(
+              width: 46,
+              height: 46,
+              decoration: const BoxDecoration(shape: BoxShape.circle, gradient: AppTokens.primaryGradient),
+              child: const Icon(Icons.add, color: Colors.white),
+            ),
           ),
         ],
       ),
@@ -98,47 +114,176 @@ class TasksPage extends ConsumerWidget {
   }
 }
 
-class _SummaryCard extends StatelessWidget {
-  const _SummaryCard({required this.total, required this.done});
+class _ProgressCard extends StatelessWidget {
+  const _ProgressCard({required this.total, required this.done});
 
   final int total;
   final int done;
 
   @override
   Widget build(BuildContext context) {
-    final int pending = total - done;
-    final double progress = total == 0 ? 0 : done / total;
+    final ratio = total == 0 ? 0.0 : (done / total);
+    final percent = (ratio * 100).round();
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(24),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+          child: Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              gradient: AppTokens.cardGradient,
+              borderRadius: BorderRadius.circular(24),
+              border: AppTokens.appBorder(0.33),
+              boxShadow: const [AppTokens.cardShadow],
+            ),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 72,
+                  height: 72,
+                  child: CustomPaint(
+                    painter: _RingPainter(progress: ratio),
+                    child: Center(
+                      child: Text('$percent%', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('今日进度', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+                      const SizedBox(height: 4),
+                      Text('$done/$total 已完成', style: const TextStyle(fontSize: 16, color: AppTokens.inkMuted)),
+                      const SizedBox(height: 2),
+                      const Text('继续加油，你很棒！', style: TextStyle(fontSize: 14, color: AppTokens.inkMuted)),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TaskRow extends StatelessWidget {
+  const _TaskRow({required this.task, required this.ctrl});
+
+  final TaskItem task;
+  final TaskController ctrl;
+
+  @override
+  Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(16),
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.82),
+        borderRadius: BorderRadius.circular(16),
+        border: AppTokens.appBorder(0.33),
+      ),
+      child: Row(
+        children: [
+          InkWell(
+            onTap: () => ctrl.markDone(task.id),
+            borderRadius: BorderRadius.circular(999),
+            child: Container(
+              width: 24,
+              height: 24,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: task.isDone ? AppTokens.primaryGradient : null,
+                border: task.isDone ? null : Border.all(color: AppTokens.inkMuted),
+              ),
+              child: task.isDone ? const Icon(Icons.check, color: Colors.white, size: 14) : null,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              task.title,
+              style: TextStyle(
+                color: AppTokens.ink,
+                fontSize: 16,
+                decoration: task.isDone ? TextDecoration.lineThrough : null,
+              ),
+            ),
+          ),
+          IconButton(
+            onPressed: () => ctrl.removeTask(task.id),
+            icon: const Icon(Icons.close, size: 16, color: AppTokens.inkMuted),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RewardCard extends StatelessWidget {
+  const _RewardCard({required this.done, required this.total});
+
+  final int done;
+  final int total;
+
+  @override
+  Widget build(BuildContext context) {
+    final progress = total == 0 ? 0.0 : done / total;
+    return Container(
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         gradient: const LinearGradient(
-          colors: [Color(0xFF1B2C47), Color(0xFF183359)],
+          colors: [Color(0xFFFFE3DB), Color(0xFFFFF0EC)],
         ),
-        borderRadius: BorderRadius.circular(AppTokens.rCard),
-        border: AppTokens.appBorder(0.15),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFFFFD0C3)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            '今天的进度',
-            style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            '$done / $total 已完成，剩余 $pending 项',
-            style: const TextStyle(color: Colors.white70, fontSize: 13),
+          const Row(
+            children: [
+              Icon(Icons.card_giftcard, color: Color(0xFFDD7F7F)),
+              SizedBox(width: 8),
+              Text('完成任务，获得奖励！', style: TextStyle(fontWeight: FontWeight.w600)),
+            ],
           ),
           const SizedBox(height: 10),
           LinearProgressIndicator(
-            value: progress,
             minHeight: 8,
+            value: progress,
             borderRadius: const BorderRadius.all(Radius.circular(999)),
-            backgroundColor: Colors.white.withValues(alpha: 0.16),
-            color: AppTokens.accentMint,
+            backgroundColor: Colors.white.withValues(alpha: 0.8),
+            color: const Color(0xFFEE9393),
           ),
         ],
       ),
+    );
+  }
+}
+
+class _CircleIcon extends StatelessWidget {
+  const _CircleIcon({required this.icon});
+
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 44,
+      height: 44,
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.72),
+        shape: BoxShape.circle,
+        border: AppTokens.appBorder(0.4),
+        boxShadow: const [AppTokens.softShadow],
+      ),
+      child: Icon(icon, color: AppTokens.ink, size: 21),
     );
   }
 }
@@ -150,99 +295,46 @@ class _SectionTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.only(bottom: 8, top: 4),
       child: Text(
         title,
-        style: const TextStyle(
-          color: Colors.white70,
-          fontSize: 13,
-          fontWeight: FontWeight.w700,
-        ),
+        style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: AppTokens.inkMuted),
       ),
     );
   }
 }
 
-class _TaskTile extends StatelessWidget {
-  const _TaskTile({required this.task, required this.ctrl});
-  final TaskItem task;
-  final TaskController ctrl;
+class _RingPainter extends CustomPainter {
+  _RingPainter({required this.progress});
+
+  final double progress;
 
   @override
-  Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      decoration: BoxDecoration(
-        color: AppTokens.bgCard.withValues(alpha: 0.9),
-        borderRadius: BorderRadius.circular(14),
-        border: AppTokens.appBorder(0.14),
-      ),
-      child: ListTile(
-        onTap: () => ctrl.markDone(task.id),
-        leading: AnimatedContainer(
-          duration: AppTokens.dFast,
-          width: 24,
-          height: 24,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            gradient: task.isDone
-                ? const LinearGradient(
-                    colors: [AppTokens.accentBlue, AppTokens.accentMint],
-                  )
-                : null,
-            border: task.isDone ? null : Border.all(color: AppTokens.accentBlue, width: 2),
-          ),
-          child: task.isDone ? const Icon(Icons.check, color: Colors.white, size: 14) : null,
-        ),
-        title: Text(
-          task.title,
-          style: TextStyle(
-            color: task.isDone ? Colors.white54 : Colors.white,
-            decoration: task.isDone ? TextDecoration.lineThrough : null,
-            fontSize: 15,
-          ),
-        ),
-        trailing: IconButton(
-          icon: const Icon(Icons.close, color: Colors.white38, size: 18),
-          onPressed: () => ctrl.removeTask(task.id),
-        ),
-      ),
-    );
+  void paint(Canvas canvas, Size size) {
+    const stroke = 7.0;
+    final center = size.center(Offset.zero);
+    final radius = (size.width - stroke) / 2;
+    final rect = Rect.fromCircle(center: center, radius: radius);
+
+    final bg = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = stroke
+      ..color = const Color(0xFFE8DFEE);
+    canvas.drawArc(rect, 0, 2 * math.pi, false, bg);
+
+    final fg = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = stroke
+      ..shader = const LinearGradient(
+        colors: [Color(0xFFCBAEEA), Color(0xFF8F63BF)],
+      ).createShader(rect);
+    canvas.drawArc(rect, -math.pi / 2, 2 * math.pi * progress.clamp(0.0, 1.0), false, fg);
   }
-}
-
-class _EmptyState extends StatelessWidget {
-  const _EmptyState();
 
   @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Container(
-        margin: const EdgeInsets.all(20),
-        padding: const EdgeInsets.all(24),
-        decoration: BoxDecoration(
-          color: AppTokens.bgCard.withValues(alpha: 0.9),
-          borderRadius: BorderRadius.circular(AppTokens.rLarge),
-          border: AppTokens.appBorder(0.16),
-        ),
-        child: const Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.task_alt, size: 42, color: AppTokens.accentMint),
-            SizedBox(height: 14),
-            Text(
-              '先加一个最小任务开始吧',
-              style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w700),
-            ),
-            SizedBox(height: 8),
-            Text(
-              '你可以点右下角新增，或在聊天里让 AI 帮你拆任务。',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: Colors.white70, fontSize: 13, height: 1.4),
-            ),
-          ],
-        ),
-      ),
-    );
+  bool shouldRepaint(covariant _RingPainter oldDelegate) {
+    return oldDelegate.progress != progress;
   }
 }

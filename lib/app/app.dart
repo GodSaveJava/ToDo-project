@@ -1,7 +1,8 @@
+import 'dart:ui';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../app/theme/app_tokens.dart';
 import '../features/auth/auth_providers.dart';
 import '../features/auth/pages/auth_page.dart';
 import '../features/chat/pages/chat_page.dart';
@@ -9,38 +10,91 @@ import '../features/rewards/widgets/reward_overlay.dart';
 import '../features/settings/pages/settings_page.dart';
 import '../features/tasks/pages/tasks_page.dart';
 import '../features/voice/voice_screen.dart';
+import 'theme/app_tokens.dart';
 
 class ChatFlowApp extends StatelessWidget {
   const ChatFlowApp({super.key});
 
   @override
   Widget build(BuildContext context) {
+    final inputBorder = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(999),
+      borderSide: BorderSide.none,
+    );
+
     return MaterialApp(
-      title: 'ToDo',
+      title: 'ChatFlow',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
-        brightness: Brightness.dark,
+        useMaterial3: true,
+        brightness: Brightness.light,
         scaffoldBackgroundColor: AppTokens.bg0,
-        colorScheme: const ColorScheme.dark(
+        colorScheme: const ColorScheme.light(
           primary: AppTokens.accentBlue,
-          secondary: AppTokens.accentMint,
-          surface: AppTokens.bg1,
+          secondary: AppTokens.accentPink,
+          surface: Colors.white,
         ),
         textTheme: const TextTheme(
-          headlineSmall: TextStyle(fontWeight: FontWeight.w700, letterSpacing: -0.2),
-          titleMedium: TextStyle(fontWeight: FontWeight.w600),
-          bodyMedium: TextStyle(height: 1.35),
+          headlineSmall: TextStyle(
+            fontWeight: FontWeight.w700,
+            fontSize: 36,
+            height: 1.2,
+            color: AppTokens.ink,
+          ),
+          titleLarge: TextStyle(
+            fontWeight: FontWeight.w700,
+            color: AppTokens.ink,
+          ),
+          titleMedium: TextStyle(
+            fontWeight: FontWeight.w600,
+            color: AppTokens.ink,
+          ),
+          bodyMedium: TextStyle(
+            fontSize: 16,
+            height: 1.45,
+            color: AppTokens.ink,
+          ),
+          bodySmall: TextStyle(
+            fontSize: 13,
+            color: AppTokens.inkMuted,
+          ),
+        ),
+        inputDecorationTheme: InputDecorationTheme(
+          isDense: true,
+          filled: true,
+          fillColor: Colors.white.withValues(alpha: 0.72),
+          contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+          hintStyle: TextStyle(color: AppTokens.inkMuted.withValues(alpha: 0.75)),
+          border: inputBorder,
+          enabledBorder: inputBorder,
+          focusedBorder: inputBorder,
+          errorBorder: inputBorder,
+          focusedErrorBorder: inputBorder,
         ),
         appBarTheme: const AppBarTheme(
           elevation: 0,
           centerTitle: false,
           backgroundColor: Colors.transparent,
-          foregroundColor: Colors.white,
+          foregroundColor: AppTokens.ink,
+        ),
+        navigationBarTheme: NavigationBarThemeData(
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          indicatorColor: AppTokens.accentIndigo.withValues(alpha: 0.45),
+          indicatorShape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+          labelTextStyle: WidgetStateProperty.resolveWith((states) {
+            final selected = states.contains(WidgetState.selected);
+            return TextStyle(
+              fontSize: 12,
+              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+              color: selected ? AppTokens.accentBlue : AppTokens.inkMuted,
+            );
+          }),
         ),
         snackBarTheme: SnackBarThemeData(
           behavior: SnackBarBehavior.floating,
-          backgroundColor: AppTokens.bg2,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          backgroundColor: Colors.white,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         ),
       ),
       home: const _AuthGate(),
@@ -54,27 +108,14 @@ class _AuthGate extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final auth = ref.watch(authControllerProvider);
-
     if (!auth.isInitialized) {
       return const Scaffold(
-        backgroundColor: AppTokens.bg0,
-        body: Center(
-          child: SizedBox(
-            width: 24,
-            height: 24,
-            child: CircularProgressIndicator(
-              color: AppTokens.accentBlue,
-              strokeWidth: 2,
-            ),
-          ),
-        ),
+        body: Center(child: CircularProgressIndicator(color: AppTokens.accentBlue)),
       );
     }
-
     if (!auth.isAuthenticated) {
       return const AuthPage();
     }
-
     return const _MainShell();
   }
 }
@@ -104,48 +145,54 @@ class _MainShellState extends State<_MainShell> {
         backgroundColor: Colors.transparent,
         body: Stack(
           children: [
-            IndexedStack(
-              index: _index,
-              children: _pages,
-            ),
+            IndexedStack(index: _index, children: _pages),
             const RewardOverlay(),
           ],
         ),
         bottomNavigationBar: SafeArea(
           top: false,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(AppTokens.rLarge),
-              child: NavigationBar(
-                height: 70,
-                labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-                backgroundColor: AppTokens.bgCard,
-                indicatorColor: AppTokens.accentBlue.withValues(alpha: 0.22),
-                selectedIndex: _index,
-                onDestinationSelected: (i) => setState(() => _index = i),
-                destinations: const [
-                  NavigationDestination(
-                    icon: Icon(Icons.chat_bubble_outline),
-                    selectedIcon: Icon(Icons.chat_bubble, color: AppTokens.accentBlue),
-                    label: '聊天',
+              borderRadius: BorderRadius.circular(32),
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+                child: Container(
+                  decoration: BoxDecoration(
+                    gradient: AppTokens.cardGradient,
+                    borderRadius: BorderRadius.circular(32),
+                    border: AppTokens.appBorder(0.32),
+                    boxShadow: const [AppTokens.cardShadow],
                   ),
-                  NavigationDestination(
-                    icon: Icon(Icons.mic_none),
-                    selectedIcon: Icon(Icons.mic, color: AppTokens.accentMint),
-                    label: '语音',
+                  child: NavigationBar(
+                    height: 80,
+                    selectedIndex: _index,
+                    onDestinationSelected: (index) => setState(() => _index = index),
+                    labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+                    destinations: const [
+                      NavigationDestination(
+                        icon: Icon(Icons.forum_outlined),
+                        selectedIcon: Icon(Icons.forum),
+                        label: '聊天',
+                      ),
+                      NavigationDestination(
+                        icon: Icon(Icons.graphic_eq_outlined),
+                        selectedIcon: Icon(Icons.graphic_eq),
+                        label: '语音',
+                      ),
+                      NavigationDestination(
+                        icon: Icon(Icons.check_box_outlined),
+                        selectedIcon: Icon(Icons.check_box),
+                        label: '任务',
+                      ),
+                      NavigationDestination(
+                        icon: Icon(Icons.settings_outlined),
+                        selectedIcon: Icon(Icons.settings),
+                        label: '设置',
+                      ),
+                    ],
                   ),
-                  NavigationDestination(
-                    icon: Icon(Icons.checklist_outlined),
-                    selectedIcon: Icon(Icons.checklist, color: AppTokens.accentIndigo),
-                    label: '任务',
-                  ),
-                  NavigationDestination(
-                    icon: Icon(Icons.settings_outlined),
-                    selectedIcon: Icon(Icons.settings, color: AppTokens.accentPink),
-                    label: '设置',
-                  ),
-                ],
+                ),
               ),
             ),
           ),
