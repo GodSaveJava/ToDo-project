@@ -5,6 +5,7 @@ class TaskItem {
     required this.createdAt,
     this.isDone = false,
     this.doneAt,
+    this.kind = TaskKind.mainline,
   });
 
   final String id;
@@ -12,6 +13,7 @@ class TaskItem {
   final DateTime createdAt;
   final bool isDone;
   final DateTime? doneAt;
+  final TaskKind kind;
 
   TaskItem copyWith({
     String? id,
@@ -19,6 +21,7 @@ class TaskItem {
     DateTime? createdAt,
     bool? isDone,
     DateTime? doneAt,
+    TaskKind? kind,
   }) {
     return TaskItem(
       id: id ?? this.id,
@@ -26,6 +29,7 @@ class TaskItem {
       createdAt: createdAt ?? this.createdAt,
       isDone: isDone ?? this.isDone,
       doneAt: doneAt ?? this.doneAt,
+      kind: kind ?? this.kind,
     );
   }
 
@@ -35,6 +39,7 @@ class TaskItem {
         'createdAt': createdAt.toIso8601String(),
         'isDone': isDone,
         'doneAt': doneAt?.toIso8601String(),
+        'kind': kind.name,
       };
 
   factory TaskItem.fromJson(Map<String, dynamic> json) {
@@ -46,6 +51,27 @@ class TaskItem {
       doneAt: json['doneAt'] != null
           ? DateTime.parse(json['doneAt'] as String)
           : null,
+      kind: json['kind'] != null
+          ? TaskKind.values.byName(json['kind'] as String)
+          : TaskKind.mainline,
+    );
+  }
+}
+
+enum TaskKind { mainline, bait, recovery }
+
+class TaskSuggestion {
+  const TaskSuggestion({required this.title, required this.kind});
+
+  final String title;
+  final TaskKind kind;
+
+  TaskItem toTaskItem() {
+    return TaskItem(
+      id: DateTime.now().microsecondsSinceEpoch.toString(),
+      title: title,
+      createdAt: DateTime.now(),
+      kind: kind,
     );
   }
 }

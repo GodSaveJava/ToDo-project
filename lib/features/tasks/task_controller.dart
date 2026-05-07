@@ -38,13 +38,14 @@ class TaskController extends ChangeNotifier {
     notifyListeners();
   }
 
-  String addTask(String title) {
+  String addTask(String title, {TaskKind kind = TaskKind.mainline}) {
     final t = title.trim();
     if (t.isEmpty) return '';
     final TaskItem item = TaskItem(
       id: _id(),
       title: t,
       createdAt: DateTime.now(),
+      kind: kind,
     );
     _tasks.add(item);
     notifyListeners();
@@ -82,6 +83,29 @@ class TaskController extends ChangeNotifier {
     _tasks.removeWhere((t) => t.isDone);
     notifyListeners();
     await _repo.saveTasks(_tasks);
+  }
+
+  int get streakMilestone {
+    if (doneCount >= 14) return 14;
+    if (doneCount >= 7) return 7;
+    if (doneCount >= 3) return 3;
+    return 0;
+  }
+
+  String buildTodayDoneSummary() {
+    final now = DateTime.now();
+    final doneToday = _tasks.where((task) {
+      final doneAt = task.doneAt;
+      if (doneAt == null) return false;
+      return doneAt.year == now.year &&
+          doneAt.month == now.month &&
+          doneAt.day == now.day;
+    }).toList();
+    if (doneToday.isEmpty) {
+      return '今天先从一件最小的事开始，我们随时可以再回来推进。';
+    }
+    final preview = doneToday.take(5).map((task) => '• ${task.title}').join('\n');
+    return '今天你完成了 ${doneToday.length} 件事：\n$preview\n继续保持这个节奏就很好。';
   }
 
   // ─── 私有 ────────────────────────────────────────────────

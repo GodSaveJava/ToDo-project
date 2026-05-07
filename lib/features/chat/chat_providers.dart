@@ -60,12 +60,16 @@ final chatControllerProvider = ChangeNotifierProvider<ChatController>((ref) {
     extractionEngine: extractor,
     repository: repo,
     tone: settings.settings.tone,
+    coachingIntensity: settings.settings.coachingIntensity,
   );
 
   // settings 变化时同步 tone（不重建 controller，避免清空消息）
   ref.listen(settingsControllerProvider, (prev, next) {
     if (prev?.settings.tone != next.settings.tone) {
       controller.updateTone(next.settings.tone);
+    }
+    if (prev?.settings.coachingIntensity != next.settings.coachingIntensity) {
+      controller.updateCoachingIntensity(next.settings.coachingIntensity);
     }
   });
 

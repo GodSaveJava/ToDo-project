@@ -40,7 +40,7 @@ void main() {
     await chat.requestAiReply();
 
     expect(chat.taskSuggestions.length, 3);
-    expect(chat.taskSuggestions[0], isNotEmpty);
+    expect(chat.taskSuggestions[0].title, isNotEmpty);
   });
 
   test('ChatController: clearTaskSuggestions clears pending suggestions', () async {

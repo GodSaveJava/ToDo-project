@@ -209,16 +209,45 @@ class TaskExtractionEngine {
     return value;
   }
 
-  List<TaskItem> suggestTasksFromMessages(List<ChatMessage> messages) {
+  List<TaskSuggestion> suggestTasksFromMessages(List<ChatMessage> messages) {
     final List<String> titles = extractFromLatestAiReply(messages);
-    return titles
-        .map(
-          (String title) => TaskItem(
-            id: DateTime.now().microsecondsSinceEpoch.toString(),
-            title: title,
-            createdAt: DateTime.now(),
-          ),
-        )
-        .toList();
+    return _rankSuggestions(titles);
+  }
+
+  List<TaskSuggestion> _rankSuggestions(List<String> titles) {
+    if (titles.isEmpty) return const <TaskSuggestion>[];
+
+    final List<TaskSuggestion> results = <TaskSuggestion>[];
+    results.add(TaskSuggestion(title: titles.first, kind: TaskKind.mainline));
+
+    final List<String> rest = titles.skip(1).toList();
+    int baitCount = 0;
+    for (final String title in rest) {
+      final normalized = title.toLowerCase();
+      if (_isRecovery(normalized)) {
+        results.add(TaskSuggestion(title: title, kind: TaskKind.recovery));
+        continue;
+      }
+      if (baitCount < 2) {
+        results.add(TaskSuggestion(title: title, kind: TaskKind.bait));
+        baitCount++;
+      } else {
+        results.add(TaskSuggestion(title: title, kind: TaskKind.mainline));
+      }
+    }
+    return results.take(_maxSuggestions).toList();
+  }
+
+  bool _isRecovery(String text) {
+    const recoveryKeywords = <String>[
+      '休息',
+      '呼吸',
+      '喝水',
+      'reset',
+      '恢复',
+      '放松',
+      'walk',
+    ];
+    return recoveryKeywords.any(text.contains);
   }
 }

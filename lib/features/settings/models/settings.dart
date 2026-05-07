@@ -5,22 +5,15 @@ class AppSettings {
     this.enableTts = false,
     this.reminderEnabled = false,
     this.tone = AiTone.warm,
+    this.coachingIntensity = CoachingIntensity.balanced,
   });
 
-  /// 0.0 ~ 1.0：动效强度（减少过载）
   final double animationIntensity;
-
-  /// 语音识别语言（可选）
   final String voiceLocale;
-
-  /// 是否启用 TTS（陪伴感，可选）
   final bool enableTts;
-
-  /// 温柔提醒开关（必须可关闭）
   final bool reminderEnabled;
-
-  /// AI 语气偏好
   final AiTone tone;
+  final CoachingIntensity coachingIntensity;
 
   AppSettings copyWith({
     double? animationIntensity,
@@ -28,6 +21,7 @@ class AppSettings {
     bool? enableTts,
     bool? reminderEnabled,
     AiTone? tone,
+    CoachingIntensity? coachingIntensity,
   }) {
     return AppSettings(
       animationIntensity: animationIntensity ?? this.animationIntensity,
@@ -35,6 +29,7 @@ class AppSettings {
       enableTts: enableTts ?? this.enableTts,
       reminderEnabled: reminderEnabled ?? this.reminderEnabled,
       tone: tone ?? this.tone,
+      coachingIntensity: coachingIntensity ?? this.coachingIntensity,
     );
   }
 
@@ -44,6 +39,7 @@ class AppSettings {
         'enableTts': enableTts,
         'reminderEnabled': reminderEnabled,
         'tone': tone.name,
+        'coachingIntensity': coachingIntensity.name,
       };
 
   factory AppSettings.fromJson(Map<String, dynamic> json) {
@@ -55,8 +51,15 @@ class AppSettings {
       tone: json['tone'] != null
           ? AiTone.values.byName(json['tone'] as String)
           : AiTone.warm,
+      coachingIntensity: json['coachingIntensity'] != null
+          ? CoachingIntensity.values.byName(
+              json['coachingIntensity'] as String,
+            )
+          : CoachingIntensity.balanced,
     );
   }
 }
 
 enum AiTone { warm, humorous, calm }
+
+enum CoachingIntensity { gentle, balanced, focused }

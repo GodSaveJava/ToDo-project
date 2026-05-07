@@ -39,6 +39,12 @@ class SettingsController extends ChangeNotifier {
     _persist();
   }
 
+  void setCoachingIntensity(CoachingIntensity intensity) {
+    _settings = _settings.copyWith(coachingIntensity: intensity);
+    notifyListeners();
+    _persist();
+  }
+
   void setEnableTts(bool enable) {
     _settings = _settings.copyWith(enableTts: enable);
     notifyListeners();

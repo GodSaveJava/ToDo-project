@@ -21,7 +21,7 @@ class SettingsPage extends ConsumerWidget {
         title: const Text('设置'),
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(14, 8, 14, 16),
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 20),
         children: [
           _Card(
             child: ListTile(
@@ -80,6 +80,36 @@ class SettingsPage extends ConsumerWidget {
                       style: const TextStyle(color: Colors.white),
                     ),
                     onTap: () => ref.read(settingsControllerProvider).setTone(tone),
+                  );
+                }).toList(),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          const _SectionTitle('督促强度'),
+          _Card(
+            child: Padding(
+              padding: const EdgeInsets.all(6),
+              child: Column(
+                children: CoachingIntensity.values.map((level) {
+                  final labels = {
+                    CoachingIntensity.gentle: '轻柔',
+                    CoachingIntensity.balanced: '平衡',
+                    CoachingIntensity.focused: '紧凑',
+                  };
+                  final selected = settings.coachingIntensity == level;
+                  return ListTile(
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    tileColor: selected ? AppTokens.accentBlue.withValues(alpha: 0.14) : null,
+                    leading: Icon(
+                      selected ? Icons.radio_button_checked : Icons.radio_button_off,
+                      color: selected ? AppTokens.accentBlue : Colors.white54,
+                    ),
+                    title: Text(
+                      labels[level] ?? level.name,
+                      style: const TextStyle(color: Colors.white),
+                    ),
+                    onTap: () => ref.read(settingsControllerProvider).setCoachingIntensity(level),
                   );
                 }).toList(),
               ),
@@ -172,7 +202,7 @@ class _SectionTitle extends StatelessWidget {
       child: Text(
         title,
         style: const TextStyle(
-          color: Colors.white70,
+          color: AppTokens.ink,
           fontSize: 13,
           fontWeight: FontWeight.w700,
         ),
@@ -189,9 +219,9 @@ class _Card extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       decoration: BoxDecoration(
-        color: AppTokens.bgCard.withValues(alpha: 0.9),
+        color: AppTokens.bg1.withValues(alpha: 0.95),
         borderRadius: BorderRadius.circular(AppTokens.rCard),
-        border: AppTokens.appBorder(0.16),
+        border: Border.all(color: AppTokens.accentBlue.withValues(alpha: 0.2), width: 1),
       ),
       child: child,
     );

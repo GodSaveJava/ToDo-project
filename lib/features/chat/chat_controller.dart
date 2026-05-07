@@ -2,11 +2,13 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 
+import '../settings/models/settings.dart';
 import '../llm/ai_service.dart';
 import '../llm/prompt/system_prompt.dart';
-import '../settings/models/settings.dart';
 import '../tasks/task_extraction_engine.dart';
+import '../tasks/models/task.dart';
 import 'chat_repository.dart';
+import 'coaching_rule_engine.dart';
 import 'models/message.dart';
 
 /// 聊天核心状态
@@ -20,26 +22,33 @@ class ChatController extends ChangeNotifier {
     required AiService aiService,
     required TaskExtractionEngine extractionEngine,
     required ChatRepository repository,
+    CoachingRuleEngine ruleEngine = const CoachingRuleEngine(),
     AiTone tone = AiTone.warm,
+    CoachingIntensity coachingIntensity = CoachingIntensity.balanced,
   })  : _ai = aiService,
         _extractor = extractionEngine,
-        _repo = repository,
-        _tone = tone;
+        _repo = repository {
+    _tone = tone;
+    _coachingIntensity = coachingIntensity;
+    _ruleEngine = ruleEngine;
+  }
 
   final AiService _ai;
   final TaskExtractionEngine _extractor;
   final ChatRepository _repo;
+  late final CoachingRuleEngine _ruleEngine;
 
-  AiTone _tone;
+  late AiTone _tone;
+  late CoachingIntensity _coachingIntensity;
 
   final List<ChatMessage> _messages = <ChatMessage>[];
-  final List<String> _taskSuggestions = <String>[];
+  final List<TaskSuggestion> _taskSuggestions = <TaskSuggestion>[];
   bool _isLoading = false;
   bool _isInitialized = false;
   String _errorMessage = '';
 
   List<ChatMessage> get messages => List.unmodifiable(_messages);
-  List<String> get taskSuggestions => List.unmodifiable(_taskSuggestions);
+  List<TaskSuggestion> get taskSuggestions => List.unmodifiable(_taskSuggestions);
   bool get isLoading => _isLoading;
   bool get isInitialized => _isInitialized;
   String get errorMessage => _errorMessage;
@@ -48,6 +57,11 @@ class ChatController extends ChangeNotifier {
   void updateTone(AiTone tone) {
     if (_tone == tone) return;
     _tone = tone;
+  }
+
+  void updateCoachingIntensity(CoachingIntensity intensity) {
+    if (_coachingIntensity == intensity) return;
+    _coachingIntensity = intensity;
   }
 
   /// 启动时调用：从本地加载历史消息
@@ -87,7 +101,30 @@ class ChatController extends ChangeNotifier {
 
     try {
       // 根据当前语气动态选 system prompt
-      final systemPrompt = buildSystemPrompt(_tone);
+      final latestUser = _messages.lastWhere(
+        (m) => m.role == ChatRole.user,
+        orElse: () => _messages.last,
+      );
+      final latestUserText = latestUser.text;
+      final ruleDecision = _ruleEngine.evaluate(
+        latestUserText,
+        intensity: _coachingIntensity,
+      );
+      if (ruleDecision != null) {
+        _messages.add(
+          ChatMessage(
+            id: _id(),
+            role: ChatRole.ai,
+            text: ruleDecision.message,
+            createdAt: DateTime.now(),
+          ),
+        );
+        _extractAndQueueTaskSuggestions();
+        _persist();
+        return;
+      }
+
+      final systemPrompt = buildSystemPrompt(_tone, _coachingIntensity);
 
       final req = AiChatRequest(
         messages: [
@@ -158,7 +195,7 @@ class ChatController extends ChangeNotifier {
   // ─── 私有 ────────────────────────────────────────────────
 
   void _extractAndQueueTaskSuggestions() {
-    final suggestions = _extractor.extractFromLatestAiReply(_messages);
+    final suggestions = _extractor.suggestTasksFromMessages(_messages);
     _taskSuggestions
       ..clear()
       ..addAll(suggestions);
