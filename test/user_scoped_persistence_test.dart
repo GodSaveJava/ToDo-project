@@ -108,4 +108,33 @@ void main() {
     expect(storage.readMap(settingsKey), isNotNull);
     expect(storage.readMap('app_settings'), isNull);
   });
+
+  test('Scoped data should win over legacy data when scoped key already exists', () async {
+    final now = DateTime(2026, 4, 27, 12, 0, 0);
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'chat_messages':
+          '[{"id":"legacy","role":"user","text":"legacy chat","createdAt":"${now.toIso8601String()}","status":"finalized"}]',
+      'u_1_chat_messages':
+          '[{"id":"scoped","role":"user","text":"scoped chat","createdAt":"${now.toIso8601String()}","status":"finalized"}]',
+    });
+    final storage = await LocalStorage.init();
+    final repo = ChatRepository(storage, userId: '1');
+
+    final loaded = repo.loadMessages().map((m) => m.text).toList();
+    expect(loaded, ['scoped chat']);
+  });
+
+  test('Unauthenticated repositories share the unscoped keys', () async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    final storage = await LocalStorage.init();
+    final now = DateTime(2026, 4, 27, 12, 0, 0);
+
+    final chatA = ChatRepository(storage, userId: null);
+    final chatB = ChatRepository(storage, userId: '');
+    await chatA.saveMessages([
+      ChatMessage(id: 'm1', role: ChatRole.user, text: 'guest', createdAt: now),
+    ]);
+
+    expect(chatB.loadMessages().map((m) => m.text).toList(), ['guest']);
+  });
 }
