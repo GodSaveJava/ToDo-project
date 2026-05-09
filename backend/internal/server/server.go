@@ -9,6 +9,7 @@ import (
 
 	"chatflow-backend/internal/asr"
 	"chatflow-backend/internal/auth"
+	"chatflow-backend/internal/coaching"
 	"chatflow-backend/internal/config"
 	"chatflow-backend/internal/data"
 	"chatflow-backend/internal/llm"
@@ -91,6 +92,8 @@ func New(cfg config.Config) (*Server, error) {
 	llmSvc := llm.NewService(cfg)
 	llmHandler := llm.NewHandler(llmSvc, tokenRepo)
 	dataHandler := data.NewHandler(taskStore, chatStore, tokenRepo)
+	coachingSvc := coaching.NewService(kv, taskStore)
+	coachingHandler := coaching.NewHandler(coachingSvc, tokenRepo)
 
 	r := gin.New()
 	r.Use(gin.Recovery())
@@ -150,6 +153,14 @@ func New(cfg config.Config) (*Server, error) {
 			ch.GET("", dataHandler.ListChatMessages)
 			ch.POST("", dataHandler.CreateChatMessage)
 			ch.DELETE("", dataHandler.ClearChatMessages)
+		}
+
+		coach := v1.Group("/coaching")
+		{
+			coach.GET("/profile", coachingHandler.GetProfile)
+			coach.PUT("/profile", coachingHandler.SaveProfile)
+			coach.POST("/analyze", coachingHandler.Analyze)
+			coach.GET("/done-summary", coachingHandler.DoneSummary)
 		}
 	}
 

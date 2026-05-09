@@ -8,6 +8,7 @@ import '../llm/prompt/system_prompt.dart';
 import '../tasks/task_extraction_engine.dart';
 import '../tasks/models/task.dart';
 import 'chat_repository.dart';
+import 'coaching_api.dart';
 import 'coaching_rule_engine.dart';
 import 'models/message.dart';
 
@@ -22,12 +23,14 @@ class ChatController extends ChangeNotifier {
     required AiService aiService,
     required TaskExtractionEngine extractionEngine,
     required ChatRepository repository,
+    CoachingApi? coachingApi,
     CoachingRuleEngine ruleEngine = const CoachingRuleEngine(),
     AiTone tone = AiTone.warm,
     CoachingIntensity coachingIntensity = CoachingIntensity.balanced,
   })  : _ai = aiService,
         _extractor = extractionEngine,
-        _repo = repository {
+        _repo = repository,
+        _coachingApi = coachingApi {
     _tone = tone;
     _coachingIntensity = coachingIntensity;
     _ruleEngine = ruleEngine;
@@ -36,6 +39,7 @@ class ChatController extends ChangeNotifier {
   final AiService _ai;
   final TaskExtractionEngine _extractor;
   final ChatRepository _repo;
+  final CoachingApi? _coachingApi;
   late final CoachingRuleEngine _ruleEngine;
 
   late AiTone _tone;
@@ -106,6 +110,25 @@ class ChatController extends ChangeNotifier {
         orElse: () => _messages.last,
       );
       final latestUserText = latestUser.text;
+      final cloudAnalysis = await _coachingApi?.analyze(latestUserText);
+      if (cloudAnalysis != null) {
+        _taskSuggestions
+          ..clear()
+          ..addAll(cloudAnalysis.suggestions);
+        final ruleMessage = cloudAnalysis.ruleMessage?.trim() ?? '';
+        if (ruleMessage.isNotEmpty) {
+          _messages.add(
+            ChatMessage(
+              id: _id(),
+              role: ChatRole.ai,
+              text: ruleMessage,
+              createdAt: DateTime.now(),
+            ),
+          );
+          _persist();
+          return;
+        }
+      }
       final ruleDecision = _ruleEngine.evaluate(
         latestUserText,
         intensity: _coachingIntensity,

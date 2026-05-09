@@ -2,9 +2,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/storage/storage_providers.dart';
 import '../auth/current_user_providers.dart';
+import '../auth/auth_providers.dart';
 import '../llm/llm_providers.dart';
 import '../settings/settings_providers.dart';
 import '../tasks/task_providers.dart';
+import 'coaching_api.dart';
 import 'chat_controller.dart';
 import 'chat_repository.dart';
 
@@ -47,10 +49,21 @@ final chatRepositoryProvider = Provider<ChatRepository>((ref) {
   return ChatRepository(storage, userId: userId);
 });
 
+final coachingApiProvider = Provider<CoachingApi>((ref) {
+  final http = ref.watch(httpClientProvider);
+  final auth = ref.read(authControllerProvider);
+  return CoachingApi(
+    http: http,
+    getAccessToken: () => auth.getValidAccessToken(),
+    refreshAccessToken: () => auth.refreshAccessToken(),
+  );
+});
+
 final chatControllerProvider = ChangeNotifierProvider<ChatController>((ref) {
   // 这里使用 read，避免 task/settings 变化导致 ChatController 重建并丢失消息。
   final ai = ref.read(aiServiceProvider);
   final extractor = ref.read(taskExtractionEngineProvider);
+  final coachingApi = ref.read(coachingApiProvider);
   // repo 需要跟随 userId 变化而变化
   final repo = ref.watch(chatRepositoryProvider);
   final settings = ref.read(settingsControllerProvider);
@@ -59,6 +72,7 @@ final chatControllerProvider = ChangeNotifierProvider<ChatController>((ref) {
     aiService: ai,
     extractionEngine: extractor,
     repository: repo,
+    coachingApi: coachingApi,
     tone: settings.settings.tone,
     coachingIntensity: settings.settings.coachingIntensity,
   );
