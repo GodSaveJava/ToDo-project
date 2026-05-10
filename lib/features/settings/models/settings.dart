@@ -6,6 +6,7 @@ class AppSettings {
     this.reminderEnabled = false,
     this.tone = AiTone.warm,
     this.coachingIntensity = CoachingIntensity.balanced,
+    this.nudgeFrequency = 2,
   });
 
   final double animationIntensity;
@@ -14,6 +15,7 @@ class AppSettings {
   final bool reminderEnabled;
   final AiTone tone;
   final CoachingIntensity coachingIntensity;
+  final int nudgeFrequency;
 
   AppSettings copyWith({
     double? animationIntensity,
@@ -22,6 +24,7 @@ class AppSettings {
     bool? reminderEnabled,
     AiTone? tone,
     CoachingIntensity? coachingIntensity,
+    int? nudgeFrequency,
   }) {
     return AppSettings(
       animationIntensity: animationIntensity ?? this.animationIntensity,
@@ -30,6 +33,7 @@ class AppSettings {
       reminderEnabled: reminderEnabled ?? this.reminderEnabled,
       tone: tone ?? this.tone,
       coachingIntensity: coachingIntensity ?? this.coachingIntensity,
+      nudgeFrequency: nudgeFrequency ?? this.nudgeFrequency,
     );
   }
 
@@ -40,6 +44,7 @@ class AppSettings {
         'reminderEnabled': reminderEnabled,
         'tone': tone.name,
         'coachingIntensity': coachingIntensity.name,
+        'nudgeFrequency': nudgeFrequency,
       };
 
   factory AppSettings.fromJson(Map<String, dynamic> json) {
@@ -56,6 +61,7 @@ class AppSettings {
               json['coachingIntensity'] as String,
             )
           : CoachingIntensity.balanced,
+      nudgeFrequency: ((json['nudgeFrequency'] as num?)?.toInt() ?? 2).clamp(1, 5),
     );
   }
 }

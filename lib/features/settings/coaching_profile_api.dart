@@ -31,9 +31,14 @@ class CoachingProfileApi {
 
     final toneRaw = profile['tone']?.toString().trim() ?? '';
     final intensityRaw = profile['coachingIntensity']?.toString().trim() ?? '';
+    final nudgeFrequencyRaw = (profile['nudgeFrequency'] as num?)?.toInt();
     final tone = _mapTone(toneRaw) ?? fallback.tone;
     final intensity = _mapIntensity(intensityRaw) ?? fallback.coachingIntensity;
-    return fallback.copyWith(tone: tone, coachingIntensity: intensity);
+    return fallback.copyWith(
+      tone: tone,
+      coachingIntensity: intensity,
+      nudgeFrequency: (nudgeFrequencyRaw ?? fallback.nudgeFrequency).clamp(1, 5),
+    );
   }
 
   Future<bool> saveProfile(AppSettings settings) async {
@@ -46,7 +51,7 @@ class CoachingProfileApi {
         body: <String, dynamic>{
           'tone': settings.tone.name,
           'coachingIntensity': settings.coachingIntensity.name,
-          'nudgeFrequency': 2,
+          'nudgeFrequency': settings.nudgeFrequency,
         },
         headers: <String, dynamic>{'Authorization': 'Bearer $accessToken'},
       );

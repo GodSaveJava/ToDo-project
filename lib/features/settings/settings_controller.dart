@@ -57,6 +57,14 @@ class SettingsController extends ChangeNotifier {
     _syncProfileBestEffort();
   }
 
+  void setNudgeFrequency(int value) {
+    final clamped = value.clamp(1, 5);
+    _settings = _settings.copyWith(nudgeFrequency: clamped);
+    notifyListeners();
+    _persist();
+    _syncProfileBestEffort();
+  }
+
   void setEnableTts(bool enable) {
     _settings = _settings.copyWith(enableTts: enable);
     notifyListeners();

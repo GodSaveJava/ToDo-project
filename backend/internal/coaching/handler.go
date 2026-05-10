@@ -75,7 +75,11 @@ func (h *Handler) Analyze(c *gin.Context) {
 		return
 	}
 	profile, _ := h.svc.LoadProfile(c.Request.Context(), userID)
-	result := h.svc.Analyze(req.Input, profile)
+	result, err := h.svc.Analyze(c.Request.Context(), userID, req.Input, profile)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "analyze failed"})
+		return
+	}
 	c.JSON(http.StatusOK, gin.H{"result": result})
 }
 

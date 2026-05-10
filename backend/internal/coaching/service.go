@@ -82,7 +82,7 @@ func (s *Service) SaveProfile(ctx context.Context, userID uint64, p Profile) (Pr
 	return p, nil
 }
 
-func (s *Service) Analyze(input string, profile Profile) AnalyzeResult {
+func (s *Service) Analyze(ctx context.Context, userID uint64, input string, profile Profile) (AnalyzeResult, error) {
 	text := strings.ToLower(strings.TrimSpace(input))
 	profile = sanitizeProfile(profile)
 
@@ -90,24 +90,31 @@ func (s *Service) Analyze(input string, profile Profile) AnalyzeResult {
 		Suggestions: classifySuggestions(extractSteps(input)),
 	}
 	if text == "" {
-		return result
+		return result, nil
 	}
 
 	if containsAny(text, []string{"不想", "拖延", "等会", "刷手机", "摆烂", "躺平"}) {
+		shouldNudge, err := s.shouldEmitNudge(ctx, userID, profile.NudgeFrequency)
+		if err != nil {
+			return result, err
+		}
+		if !shouldNudge {
+			return result, nil
+		}
 		result.Rule = &RuleDecision{
 			Type:    RuleSoftNudge,
 			Message: buildNudge(profile.CoachingIntensity),
 		}
-		return result
+		return result, nil
 	}
 	if containsAny(text, []string{"崩溃", "太累", "做不动", "卡住"}) {
 		result.Rule = &RuleDecision{
 			Type:    RuleRecoverySuggestion,
 			Message: buildRecovery(profile.CoachingIntensity),
 		}
-		return result
+		return result, nil
 	}
-	return result
+	return result, nil
 }
 
 func (s *Service) DoneSummary(ctx context.Context, userID uint64, when time.Time) (string, error) {
@@ -136,6 +143,9 @@ func (s *Service) DoneSummary(ctx context.Context, userID uint64, when time.Time
 }
 
 func profileKey(userID uint64) string { return fmt.Sprintf("coaching:profile:%d", userID) }
+func nudgeCounterKey(userID uint64) string {
+	return fmt.Sprintf("coaching:nudge_counter:%d", userID)
+}
 
 func defaultProfile() Profile {
 	return Profile{Tone: "warm", CoachingIntensity: IntensityBalanced, NudgeFrequency: 2}
@@ -154,6 +164,20 @@ func sanitizeProfile(p Profile) Profile {
 		p.NudgeFrequency = 2
 	}
 	return p
+}
+
+func (s *Service) shouldEmitNudge(ctx context.Context, userID uint64, frequency int) (bool, error) {
+	if frequency <= 1 {
+		return true, nil
+	}
+	if userID == 0 {
+		return true, nil
+	}
+	counter, err := s.kv.Incr(ctx, nudgeCounterKey(userID), 24*time.Hour)
+	if err != nil {
+		return false, err
+	}
+	return counter%int64(frequency) == 0, nil
 }
 
 func containsAny(text string, keywords []string) bool {
