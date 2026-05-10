@@ -185,6 +185,31 @@ class SettingsPage extends ConsumerWidget {
               ),
             ),
           ),
+          const SizedBox(height: 12),
+          const _SectionTitle('Nudge Frequency'),
+          _Card(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Every ${settings.nudgeFrequency} avoidant signals trigger 1 nudge',
+                    style: const TextStyle(color: Colors.white70, fontSize: 12),
+                  ),
+                  Slider(
+                    value: settings.nudgeFrequency.toDouble(),
+                    min: 1,
+                    max: 5,
+                    divisions: 4,
+                    activeColor: AppTokens.accentIndigo,
+                    onChanged: (v) =>
+                        ref.read(settingsControllerProvider).setNudgeFrequency(v.round()),
+                  ),
+                ],
+              ),
+            ),
+          ),
         ],
       ),
     );
