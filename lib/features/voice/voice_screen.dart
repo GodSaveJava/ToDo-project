@@ -79,7 +79,7 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
                               const Text('按住说话', style: TextStyle(fontSize: 40, fontWeight: FontWeight.w700)),
                               const SizedBox(height: 8),
                               Text(
-                                service.isListening ? '正在聆听…' : '单击开始，单击结束（也支持长按）',
+                                service.isListening ? '正在聆听…' : '单击开始，单击结束',
                                 style: const TextStyle(fontSize: 22, color: AppTokens.inkMuted),
                               ),
                               if (service.errorMessage.trim().isNotEmpty) ...[
@@ -257,9 +257,6 @@ class _PressToTalkOrb extends ConsumerWidget {
           await service.startListening();
         }
       },
-      onLongPressStart: (_) => service.startListening(),
-      onLongPressEnd: (_) => service.stopListening(),
-      onLongPressCancel: service.stopListening,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 220),
         width: active ? 130 : 120,
