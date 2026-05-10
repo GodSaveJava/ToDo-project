@@ -18,7 +18,7 @@ class TasksPage extends ConsumerWidget {
     final ctrl = ref.watch(taskControllerProvider);
     final pending = ctrl.tasks.where((task) => !task.isDone).toList();
     final done = ctrl.tasks.where((task) => task.isDone).toList();
-    final summary = ctrl.buildTodayDoneSummary();
+    final summary = ctrl.todayDoneSummary;
 
     return Scaffold(
       backgroundColor: Colors.transparent,

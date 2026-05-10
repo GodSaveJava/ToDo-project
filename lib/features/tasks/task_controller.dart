@@ -3,37 +3,38 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 
 import '../rewards/reward_notifier.dart';
+import 'done_summary_api.dart';
 import 'models/task.dart';
 import 'task_repository.dart';
 
-/// 任务控制器
-/// - 启动时从持久化加载任务列表
-/// - 每次变更后自动保存
-/// - markDone 后触发奖励反馈
 class TaskController extends ChangeNotifier {
   TaskController({
     required TaskRepository repository,
     required RewardNotifier rewardNotifier,
+    DoneSummaryApi? doneSummaryApi,
   })  : _repo = repository,
-        _rewardNotifier = rewardNotifier;
+        _rewardNotifier = rewardNotifier,
+        _doneSummaryApi = doneSummaryApi;
 
   final TaskRepository _repo;
   final RewardNotifier _rewardNotifier;
+  final DoneSummaryApi? _doneSummaryApi;
 
   final List<TaskItem> _tasks = <TaskItem>[];
   bool _isInitialized = false;
+  String _todayDoneSummary = '';
 
   List<TaskItem> get tasks => List.unmodifiable(_tasks);
   bool get isInitialized => _isInitialized;
+  int get doneCount => _tasks.where((task) => task.isDone).length;
+  String get todayDoneSummary =>
+      _todayDoneSummary.isEmpty ? _buildLocalTodayDoneSummary() : _todayDoneSummary;
 
-  /// 今日已完成数量（用于奖励强度升级）
-  int get doneCount => _tasks.where((t) => t.isDone).length;
-
-  /// 启动时调用：从本地加载任务
   Future<void> init() async {
     if (_isInitialized) return;
     final saved = _repo.loadTasks();
     _tasks.addAll(saved);
+    await refreshTodayDoneSummary();
     _isInitialized = true;
     notifyListeners();
   }
@@ -41,7 +42,7 @@ class TaskController extends ChangeNotifier {
   String addTask(String title, {TaskKind kind = TaskKind.mainline}) {
     final t = title.trim();
     if (t.isEmpty) return '';
-    final TaskItem item = TaskItem(
+    final item = TaskItem(
       id: _id(),
       title: t,
       createdAt: DateTime.now(),
@@ -53,9 +54,8 @@ class TaskController extends ChangeNotifier {
     return item.id;
   }
 
-  /// 标记完成，同时触发奖励反馈
   void markDone(String id) {
-    final idx = _tasks.indexWhere((t) => t.id == id);
+    final idx = _tasks.indexWhere((task) => task.id == id);
     if (idx == -1) return;
     final current = _tasks[idx];
     if (current.isDone) return;
@@ -63,24 +63,22 @@ class TaskController extends ChangeNotifier {
     _tasks[idx] = current.copyWith(isDone: true, doneAt: DateTime.now());
     notifyListeners();
     _persist();
-
-    // 触发奖励（完成后 doneCount 已 +1）
-    _rewardNotifier.trigger(
-      title: current.title,
-      doneCount: doneCount,
-    );
+    _rewardNotifier.trigger(title: current.title, doneCount: doneCount);
+    Future.microtask(() async {
+      await refreshTodayDoneSummary();
+      notifyListeners();
+    });
   }
 
-  /// 删除单条任务
   void removeTask(String id) {
-    _tasks.removeWhere((t) => t.id == id);
+    _tasks.removeWhere((task) => task.id == id);
     notifyListeners();
     _persist();
   }
 
-  /// 清空所有已完成任务
   Future<void> clearDone() async {
-    _tasks.removeWhere((t) => t.isDone);
+    _tasks.removeWhere((task) => task.isDone);
+    await refreshTodayDoneSummary();
     notifyListeners();
     await _repo.saveTasks(_tasks);
   }
@@ -92,7 +90,12 @@ class TaskController extends ChangeNotifier {
     return 0;
   }
 
-  String buildTodayDoneSummary() {
+  Future<void> refreshTodayDoneSummary() async {
+    final cloud = await _doneSummaryApi?.fetchTodaySummary();
+    _todayDoneSummary = cloud ?? _buildLocalTodayDoneSummary();
+  }
+
+  String _buildLocalTodayDoneSummary() {
     final now = DateTime.now();
     final doneToday = _tasks.where((task) {
       final doneAt = task.doneAt;
@@ -108,15 +111,13 @@ class TaskController extends ChangeNotifier {
     return '今天你完成了 ${doneToday.length} 件事：\n$preview\n继续保持这个节奏就很好。';
   }
 
-  // ─── 私有 ────────────────────────────────────────────────
-
   void _persist() {
     _repo.saveTasks(_tasks);
   }
 
   String _id() {
     final ms = DateTime.now().millisecondsSinceEpoch;
-    final r = Random().nextInt(9999).toString().padLeft(4, '0');
-    return '$ms$r';
+    final rand = Random().nextInt(9999).toString().padLeft(4, '0');
+    return '$ms$rand';
   }
 }
