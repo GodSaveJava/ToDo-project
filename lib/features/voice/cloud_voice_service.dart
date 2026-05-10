@@ -241,8 +241,8 @@ class CloudVoiceService extends VoiceServiceBase {
       if (startAt != null) {
         final elapsed = DateTime.now().difference(startAt);
         _debugLog('recorded ms=${elapsed.inMilliseconds}');
-        if (elapsed < const Duration(milliseconds: 900)) {
-          _errorMessage = '我听到了但有点太短啦～按住说 1 秒以上会更准哦。';
+        if (elapsed < const Duration(milliseconds: 350)) {
+          _errorMessage = '这次说得有点短，我可能没听清。再说 0.5 秒以上会更稳。';
           _currentText = '';
           _isListening = false;
           _stopStreamingIfAny(flush: false);

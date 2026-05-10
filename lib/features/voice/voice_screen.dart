@@ -60,7 +60,7 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
                       child: BackdropFilter(
                         filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
                         child: Container(
-                          padding: const EdgeInsets.fromLTRB(20, 30, 20, 20),
+                          padding: const EdgeInsets.fromLTRB(20, 24, 20, 20),
                           decoration: BoxDecoration(
                             gradient: const LinearGradient(
                               begin: Alignment.topCenter,
@@ -73,14 +73,14 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
                           ),
                           child: Column(
                             children: [
-                              const SizedBox(height: 36),
+                              const SizedBox(height: 20),
                               const _MicHalo(),
-                              const SizedBox(height: 28),
-                              const Text('按住说话', style: TextStyle(fontSize: 40, fontWeight: FontWeight.w700)),
+                              const SizedBox(height: 16),
+                              const Text('语音输入', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w700)),
                               const SizedBox(height: 8),
                               Text(
-                                service.isListening ? '正在聆听…' : '单击开始，单击结束',
-                                style: const TextStyle(fontSize: 22, color: AppTokens.inkMuted),
+                                service.isListening ? '正在聆听…再次点击结束' : '点击麦克风开始',
+                                style: const TextStyle(fontSize: 18, color: AppTokens.inkMuted),
                               ),
                               if (service.errorMessage.trim().isNotEmpty) ...[
                                 const SizedBox(height: 8),
@@ -90,12 +90,17 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
                                   style: const TextStyle(fontSize: 14, color: Colors.redAccent),
                                 ),
                               ],
-                              const Spacer(),
-                              _VoiceEditorBar(
-                                service: service,
-                                controller: _editController,
-                                onSendToChat: _sendToChat,
-                                onAddTask: _addTask,
+                              const SizedBox(height: 12),
+                              Expanded(
+                                child: SingleChildScrollView(
+                                  physics: const BouncingScrollPhysics(),
+                                  child: _VoiceEditorBar(
+                                    service: service,
+                                    controller: _editController,
+                                    onSendToChat: _sendToChat,
+                                    onAddTask: _addTask,
+                                  ),
+                                ),
                               ),
                             ],
                           ),
@@ -142,7 +147,7 @@ class _VoiceTopBar extends StatelessWidget {
               children: [
                 Text('语音助手', style: TextStyle(fontSize: 34, fontWeight: FontWeight.w700)),
                 SizedBox(height: 3),
-                Text('按住说话，释放识别', style: TextStyle(color: AppTokens.inkMuted, fontSize: 22)),
+                Text('点击开始，点击结束', style: TextStyle(color: AppTokens.inkMuted, fontSize: 18)),
               ],
             ),
           ),
@@ -159,8 +164,8 @@ class _MicHalo extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 210,
-      height: 210,
+      width: 200,
+      height: 200,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         boxShadow: [
@@ -187,10 +192,9 @@ class _VoiceEditorBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final transcript = service.isListening
-        ? service.currentText.trim()
-        : service.lastFinalText.trim();
-    final subtitle = service.isListening ? '识别中（可实时查看）' : '识别完成后可编辑再操作';
+    final transcript =
+        service.isListening ? service.currentText.trim() : service.lastFinalText.trim();
+    final subtitle = service.isListening ? '识别中（实时文本）' : '识别后可修改再发送';
 
     return Container(
       width: double.infinity,
@@ -216,17 +220,20 @@ class _VoiceEditorBar extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 10),
-          Row(
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
             children: [
-              Expanded(
+              SizedBox(
+                width: 146,
                 child: OutlinedButton.icon(
                   onPressed: onSendToChat,
                   icon: const Icon(Icons.send),
                   label: const Text('发送到聊天'),
                 ),
               ),
-              const SizedBox(width: 10),
-              Expanded(
+              SizedBox(
+                width: 146,
                 child: FilledButton.icon(
                   onPressed: onAddTask,
                   icon: const Icon(Icons.checklist),
@@ -259,8 +266,8 @@ class _PressToTalkOrb extends ConsumerWidget {
       },
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 220),
-        width: active ? 130 : 120,
-        height: active ? 130 : 120,
+        width: active ? 128 : 118,
+        height: active ? 128 : 118,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
           gradient: AppTokens.primaryGradient,
