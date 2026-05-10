@@ -67,6 +67,27 @@ class HttpClient {
     }
   }
 
+  Future<Map<String, dynamic>> putJson(
+    String path, {
+    required Map<String, dynamic> body,
+    Map<String, dynamic>? queryParameters,
+    Map<String, dynamic>? headers,
+  }) async {
+    try {
+      final res = await _dio.put<Map<String, dynamic>>(
+        path,
+        data: body,
+        queryParameters: queryParameters,
+        options: headers != null ? Options(headers: headers) : null,
+      );
+      return res.data ?? const <String, dynamic>{};
+    } on DioException catch (e) {
+      throw _mapDioException(e);
+    } catch (e) {
+      throw NetworkException('网络请求失败', cause: e);
+    }
+  }
+
   AppException _mapDioException(DioException e) {
     if (e.type == DioExceptionType.connectionTimeout ||
         e.type == DioExceptionType.sendTimeout ||

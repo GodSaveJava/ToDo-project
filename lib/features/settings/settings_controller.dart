@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import 'coaching_profile_api.dart';
 import 'models/settings.dart';
 import 'settings_repository.dart';
 
@@ -7,10 +8,14 @@ import 'settings_repository.dart';
 /// - 启动时从持久化加载设置
 /// - 每次变更后自动保存
 class SettingsController extends ChangeNotifier {
-  SettingsController({required SettingsRepository repository})
-      : _repo = repository;
+  SettingsController({
+    required SettingsRepository repository,
+    CoachingProfileApi? coachingProfileApi,
+  })  : _repo = repository,
+        _coachingProfileApi = coachingProfileApi;
 
   final SettingsRepository _repo;
+  final CoachingProfileApi? _coachingProfileApi;
 
   AppSettings _settings = const AppSettings();
   bool _isInitialized = false;
@@ -22,6 +27,11 @@ class SettingsController extends ChangeNotifier {
   Future<void> init() async {
     if (_isInitialized) return;
     _settings = _repo.loadSettings();
+    final cloud = await _coachingProfileApi?.loadProfile(_settings);
+    if (cloud != null) {
+      _settings = cloud;
+      await _repo.saveSettings(_settings);
+    }
     _isInitialized = true;
     notifyListeners();
   }
@@ -37,12 +47,14 @@ class SettingsController extends ChangeNotifier {
     _settings = _settings.copyWith(tone: tone);
     notifyListeners();
     _persist();
+    _syncProfileBestEffort();
   }
 
   void setCoachingIntensity(CoachingIntensity intensity) {
     _settings = _settings.copyWith(coachingIntensity: intensity);
     notifyListeners();
     _persist();
+    _syncProfileBestEffort();
   }
 
   void setEnableTts(bool enable) {
@@ -74,5 +86,11 @@ class SettingsController extends ChangeNotifier {
 
   void _persist() {
     _repo.saveSettings(_settings);
+  }
+
+  void _syncProfileBestEffort() {
+    Future.microtask(() async {
+      await _coachingProfileApi?.saveProfile(_settings);
+    });
   }
 }
