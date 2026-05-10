@@ -79,9 +79,17 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
                               const Text('按住说话', style: TextStyle(fontSize: 40, fontWeight: FontWeight.w700)),
                               const SizedBox(height: 8),
                               Text(
-                                service.isListening ? '正在聆听…' : '松开后自动识别',
+                                service.isListening ? '正在聆听…' : '单击开始，单击结束（也支持长按）',
                                 style: const TextStyle(fontSize: 22, color: AppTokens.inkMuted),
                               ),
+                              if (service.errorMessage.trim().isNotEmpty) ...[
+                                const SizedBox(height: 8),
+                                Text(
+                                  service.errorMessage,
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(fontSize: 14, color: Colors.redAccent),
+                                ),
+                              ],
                               const Spacer(),
                               _VoiceEditorBar(
                                 service: service,
@@ -241,6 +249,14 @@ class _PressToTalkOrb extends ConsumerWidget {
     final service = ref.watch(voiceServiceProvider);
     final active = service.isListening;
     return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () async {
+        if (service.isListening) {
+          await service.stopListening();
+        } else {
+          await service.startListening();
+        }
+      },
       onLongPressStart: (_) => service.startListening(),
       onLongPressEnd: (_) => service.stopListening(),
       onLongPressCancel: service.stopListening,
