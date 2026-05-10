@@ -71,38 +71,51 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
                             borderRadius: BorderRadius.circular(36),
                             boxShadow: const [AppTokens.cardShadow],
                           ),
-                          child: Column(
-                            children: [
-                              const SizedBox(height: 20),
-                              const _MicHalo(),
-                              const SizedBox(height: 16),
-                              const Text('语音输入', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w700)),
-                              const SizedBox(height: 8),
-                              Text(
-                                service.isListening ? '正在聆听…再次点击结束' : '点击麦克风开始',
-                                style: const TextStyle(fontSize: 18, color: AppTokens.inkMuted),
-                              ),
-                              if (service.errorMessage.trim().isNotEmpty) ...[
-                                const SizedBox(height: 8),
-                                Text(
-                                  service.errorMessage,
-                                  textAlign: TextAlign.center,
-                                  style: const TextStyle(fontSize: 14, color: Colors.redAccent),
+                          child: LayoutBuilder(
+                            builder: (context, constraints) {
+                              return AnimatedPadding(
+                                duration: const Duration(milliseconds: 180),
+                                curve: Curves.easeOut,
+                                padding: EdgeInsets.only(
+                                  bottom: MediaQuery.viewInsetsOf(context).bottom,
                                 ),
-                              ],
-                              const SizedBox(height: 12),
-                              Expanded(
                                 child: SingleChildScrollView(
                                   physics: const BouncingScrollPhysics(),
-                                  child: _VoiceEditorBar(
-                                    service: service,
-                                    controller: _editController,
-                                    onSendToChat: _sendToChat,
-                                    onAddTask: _addTask,
+                                  child: ConstrainedBox(
+                                    constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        const SizedBox(height: 20),
+                                        const _MicHalo(),
+                                        const SizedBox(height: 16),
+                                        const Text('语音输入', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w700)),
+                                        const SizedBox(height: 8),
+                                        Text(
+                                          service.isListening ? '正在聆听…再次点击结束' : '点击麦克风开始',
+                                          style: const TextStyle(fontSize: 18, color: AppTokens.inkMuted),
+                                        ),
+                                        if (service.errorMessage.trim().isNotEmpty) ...[
+                                          const SizedBox(height: 8),
+                                          Text(
+                                            service.errorMessage,
+                                            textAlign: TextAlign.center,
+                                            style: const TextStyle(fontSize: 14, color: Colors.redAccent),
+                                          ),
+                                        ],
+                                        const SizedBox(height: 12),
+                                        _VoiceEditorBar(
+                                          service: service,
+                                          controller: _editController,
+                                          onSendToChat: _sendToChat,
+                                          onAddTask: _addTask,
+                                        ),
+                                      ],
+                                    ),
                                   ),
                                 ),
-                              ),
-                            ],
+                              );
+                            },
                           ),
                         ),
                       ),
