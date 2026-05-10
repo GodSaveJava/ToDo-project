@@ -2,7 +2,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/env/env_config.dart';
 import '../auth/auth_providers.dart';
-import '../chat/chat_providers.dart';
 import '../settings/settings_providers.dart';
 import 'cloud_voice_service.dart';
 import 'voice_service.dart';
@@ -11,22 +10,17 @@ import 'voice_service_base.dart';
 final voiceServiceProvider = ChangeNotifierProvider<VoiceServiceBase>((ref) {
   final settings = ref.read(settingsControllerProvider);
   final auth = ref.read(authControllerProvider);
-  final chatActions = ref.read(chatActionsProvider);
 
   final String mode = EnvConfig.asrMode;
   final VoiceServiceBase service = mode == 'system'
       ? SystemVoiceService(
           preferredLocale: settings.settings.voiceLocale,
-          onFinalText: (text) {
-            chatActions.addUserMessageAndReply(text);
-          },
+          onFinalText: (_) {},
         )
       : CloudVoiceService(
           authController: auth,
           preferredLocale: settings.settings.voiceLocale,
-          onFinalText: (text) {
-            chatActions.addUserMessageAndReply(text);
-          },
+          onFinalText: (_) {},
         );
 
   // 设置变化时同步语音 locale（不重建 service，避免打断正在说话）

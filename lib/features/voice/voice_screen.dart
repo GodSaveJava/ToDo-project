@@ -4,16 +4,45 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/theme/app_tokens.dart';
+import '../chat/chat_providers.dart';
+import '../tasks/models/task.dart';
+import '../tasks/task_providers.dart';
 import 'voice_providers.dart';
 import 'voice_service_base.dart';
 import 'widgets/celebration_overlay.dart';
 
-class VoiceScreen extends ConsumerWidget {
+class VoiceScreen extends ConsumerStatefulWidget {
   const VoiceScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<VoiceScreen> createState() => _VoiceScreenState();
+}
+
+class _VoiceScreenState extends ConsumerState<VoiceScreen> {
+  late final TextEditingController _editController;
+  String _lastSynced = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _editController = TextEditingController();
+  }
+
+  @override
+  void dispose() {
+    _editController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final service = ref.watch(voiceServiceProvider);
+    final latest = service.lastFinalText.trim();
+    if (latest.isNotEmpty && latest != _lastSynced) {
+      _lastSynced = latest;
+      _editController.text = latest;
+    }
+
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: SafeArea(
@@ -54,7 +83,12 @@ class VoiceScreen extends ConsumerWidget {
                                 style: const TextStyle(fontSize: 22, color: AppTokens.inkMuted),
                               ),
                               const Spacer(),
-                              _VoiceTranscriptBar(service: service),
+                              _VoiceEditorBar(
+                                service: service,
+                                controller: _editController,
+                                onSendToChat: _sendToChat,
+                                onAddTask: _addTask,
+                              ),
                             ],
                           ),
                         ),
@@ -70,6 +104,18 @@ class VoiceScreen extends ConsumerWidget {
         ),
       ),
     );
+  }
+
+  void _sendToChat() {
+    final text = _editController.text.trim();
+    if (text.isEmpty) return;
+    ref.read(chatActionsProvider).addUserMessageAndReply(text);
+  }
+
+  void _addTask() {
+    final text = _editController.text.trim();
+    if (text.isEmpty) return;
+    ref.read(taskControllerProvider).addTask(text, kind: TaskKind.mainline);
   }
 }
 
@@ -88,7 +134,7 @@ class _VoiceTopBar extends StatelessWidget {
               children: [
                 Text('语音助手', style: TextStyle(fontSize: 34, fontWeight: FontWeight.w700)),
                 SizedBox(height: 3),
-                Text('按住说话，释放发送', style: TextStyle(color: AppTokens.inkMuted, fontSize: 22)),
+                Text('按住说话，释放识别', style: TextStyle(color: AppTokens.inkMuted, fontSize: 22)),
               ],
             ),
           ),
@@ -118,45 +164,69 @@ class _MicHalo extends StatelessWidget {
   }
 }
 
-class _VoiceTranscriptBar extends StatelessWidget {
-  const _VoiceTranscriptBar({required this.service});
+class _VoiceEditorBar extends StatelessWidget {
+  const _VoiceEditorBar({
+    required this.service,
+    required this.controller,
+    required this.onSendToChat,
+    required this.onAddTask,
+  });
 
   final VoiceServiceBase service;
+  final TextEditingController controller;
+  final VoidCallback onSendToChat;
+  final VoidCallback onAddTask;
 
   @override
   Widget build(BuildContext context) {
     final transcript = service.isListening
         ? service.currentText.trim()
         : service.lastFinalText.trim();
-    final title = transcript.isEmpty ? '等待语音输入…' : transcript;
-    final subtitle = service.isListening ? '识别中' : '最近一次识别结果';
+    final subtitle = service.isListening ? '识别中（可实时查看）' : '识别完成后可编辑再操作';
 
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
         gradient: AppTokens.cardGradient,
         border: AppTokens.appBorder(0.32),
         borderRadius: BorderRadius.circular(22),
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
-                ),
-                const SizedBox(height: 4),
-                Text(subtitle, style: const TextStyle(color: AppTokens.inkMuted, fontSize: 15)),
-              ],
+          Text(subtitle, style: const TextStyle(color: AppTokens.inkMuted, fontSize: 13)),
+          const SizedBox(height: 8),
+          TextField(
+            controller: controller,
+            minLines: 2,
+            maxLines: 3,
+            decoration: InputDecoration(
+              hintText: transcript.isEmpty ? '等待识别结果…' : transcript,
+              filled: true,
+              fillColor: Colors.white.withValues(alpha: 0.72),
             ),
           ),
-          const Icon(Icons.graphic_eq, color: AppTokens.accentPink),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: onSendToChat,
+                  icon: const Icon(Icons.send),
+                  label: const Text('发送到聊天'),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: FilledButton.icon(
+                  onPressed: onAddTask,
+                  icon: const Icon(Icons.checklist),
+                  label: const Text('加入任务'),
+                ),
+              ),
+            ],
+          ),
         ],
       ),
     );
@@ -197,7 +267,6 @@ class _PressToTalkOrb extends ConsumerWidget {
 
 class _CircleIcon extends StatelessWidget {
   const _CircleIcon({required this.icon});
-
   final IconData icon;
 
   @override
