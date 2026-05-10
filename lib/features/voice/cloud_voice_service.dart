@@ -55,6 +55,7 @@ class CloudVoiceService extends VoiceServiceBase {
   bool _isListening = false;
   bool _isInitializing = false;
   String _currentText = '';
+  String _lastFinalText = '';
   String _errorMessage = '';
   String _debugLastError = '';
   int _celebrationNonce = 0;
@@ -72,6 +73,8 @@ class CloudVoiceService extends VoiceServiceBase {
 
   @override
   String get currentText => _currentText;
+  @override
+  String get lastFinalText => _lastFinalText;
 
   @override
   String get errorMessage => _errorMessage;
@@ -644,6 +647,7 @@ class CloudVoiceService extends VoiceServiceBase {
         return;
       }
       _debugLog('deliverFinalText len=${text.length}');
+      _lastFinalText = text;
       onFinalText?.call(text);
       _celebrationNonce++;
       notifyListeners();
@@ -655,10 +659,11 @@ class CloudVoiceService extends VoiceServiceBase {
       if (isDisposed) {
         await Future.delayed(const Duration(milliseconds: 180));
         try {
-          if (_auth.isAuthenticated) {
-            onFinalText?.call(text);
-            _celebrationNonce++;
-            notifyListeners();
+            if (_auth.isAuthenticated) {
+              _lastFinalText = text;
+              onFinalText?.call(text);
+              _celebrationNonce++;
+              notifyListeners();
             return;
           }
         } catch (e2) {

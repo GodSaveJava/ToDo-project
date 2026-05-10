@@ -35,6 +35,7 @@ class SystemVoiceService extends VoiceServiceBase {
   bool _isRecoveringBusy = false;
   bool _isStarting = false;
   String _currentText = '';
+  String _lastFinalText = '';
   String _errorMessage = '';
   String _debugLastError = '';
   DateTime? _lastSessionEndAt;
@@ -51,6 +52,8 @@ class SystemVoiceService extends VoiceServiceBase {
   bool get isStarting => _isStarting;
   @override
   String get currentText => _currentText;
+  @override
+  String get lastFinalText => _lastFinalText;
   @override
   String get errorMessage => _errorMessage;
   @override
@@ -238,8 +241,10 @@ class SystemVoiceService extends VoiceServiceBase {
     final text = _currentText.trim();
     _currentText = '';
     if (text.length < 2) return;
+    _lastFinalText = text;
     onFinalText?.call(text);
     _celebrationNonce++;
+    notifyListeners();
   }
 
   // ===== locale 解析策略 =====

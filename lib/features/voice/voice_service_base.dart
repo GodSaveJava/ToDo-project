@@ -5,6 +5,7 @@ abstract class VoiceServiceBase extends ChangeNotifier {
   bool get isListening;
   bool get isInitializing;
   String get currentText;
+  String get lastFinalText;
   String get errorMessage;
   int get celebrationNonce;
   String get debugLastError;

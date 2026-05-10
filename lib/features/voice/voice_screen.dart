@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/theme/app_tokens.dart';
 import 'voice_providers.dart';
+import 'voice_service_base.dart';
 import 'widgets/celebration_overlay.dart';
 
 class VoiceScreen extends ConsumerWidget {
@@ -21,7 +22,7 @@ class VoiceScreen extends ConsumerWidget {
             Column(
               children: [
                 const _VoiceTopBar(),
-                const SizedBox(height: 10),
+                const SizedBox(height: 12),
                 Expanded(
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -41,16 +42,19 @@ class VoiceScreen extends ConsumerWidget {
                             borderRadius: BorderRadius.circular(36),
                             boxShadow: const [AppTokens.cardShadow],
                           ),
-                          child: const Column(
+                          child: Column(
                             children: [
-                              SizedBox(height: 36),
-                              _MicHalo(),
-                              SizedBox(height: 28),
-                              Text('按住说话', style: TextStyle(fontSize: 40, fontWeight: FontWeight.w700)),
-                              SizedBox(height: 8),
-                              Text('我在听...', style: TextStyle(fontSize: 26, color: AppTokens.inkMuted)),
-                              Spacer(),
-                              _VoiceHintBar(),
+                              const SizedBox(height: 36),
+                              const _MicHalo(),
+                              const SizedBox(height: 28),
+                              const Text('按住说话', style: TextStyle(fontSize: 40, fontWeight: FontWeight.w700)),
+                              const SizedBox(height: 8),
+                              Text(
+                                service.isListening ? '正在聆听…' : '松开后自动识别',
+                                style: const TextStyle(fontSize: 22, color: AppTokens.inkMuted),
+                              ),
+                              const Spacer(),
+                              _VoiceTranscriptBar(service: service),
                             ],
                           ),
                         ),
@@ -58,7 +62,7 @@ class VoiceScreen extends ConsumerWidget {
                     ),
                   ),
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 12),
               ],
             ),
             CelebrationOverlay(nonce: service.celebrationNonce),
@@ -75,7 +79,7 @@ class _VoiceTopBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return const Padding(
-      padding: EdgeInsets.fromLTRB(16, 6, 16, 0),
+      padding: EdgeInsets.fromLTRB(16, 8, 16, 0),
       child: Row(
         children: [
           _CircleIcon(icon: Icons.menu),
@@ -114,32 +118,45 @@ class _MicHalo extends StatelessWidget {
   }
 }
 
-class _VoiceHintBar extends StatelessWidget {
-  const _VoiceHintBar();
+class _VoiceTranscriptBar extends StatelessWidget {
+  const _VoiceTranscriptBar({required this.service});
+
+  final VoiceServiceBase service;
 
   @override
   Widget build(BuildContext context) {
+    final transcript = service.isListening
+        ? service.currentText.trim()
+        : service.lastFinalText.trim();
+    final title = transcript.isEmpty ? '等待语音输入…' : transcript;
+    final subtitle = service.isListening ? '识别中' : '最近一次识别结果';
+
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
       decoration: BoxDecoration(
         gradient: AppTokens.cardGradient,
         border: AppTokens.appBorder(0.32),
         borderRadius: BorderRadius.circular(22),
       ),
-      child: const Row(
+      child: Row(
         children: [
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('深呼吸，慢慢说', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600)),
-                SizedBox(height: 4),
-                Text('我会认真听你说', style: TextStyle(color: AppTokens.inkMuted, fontSize: 17)),
+                Text(
+                  title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 4),
+                Text(subtitle, style: const TextStyle(color: AppTokens.inkMuted, fontSize: 15)),
               ],
             ),
           ),
-          Icon(Icons.favorite, color: AppTokens.accentPink),
+          const Icon(Icons.graphic_eq, color: AppTokens.accentPink),
         ],
       ),
     );
