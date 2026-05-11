@@ -230,30 +230,48 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
     List<TaskSuggestion> suggestions,
   ) {
     final normalizedSuggestions = suggestions
-        .map((suggestion) => TaskSuggestion(
-              title: _normalizeTitle(suggestion.title),
-              kind: suggestion.kind,
-            ))
+        .map(
+          (suggestion) => TaskSuggestion(
+            title: _normalizeTitle(suggestion.title),
+            kind: suggestion.kind,
+          ),
+        )
         .where((suggestion) => suggestion.title.isNotEmpty)
         .toList();
 
-    final fallbackParts = _splitRawTasks(rawText);
-    final needsFallbackSplit = normalizedSuggestions.isEmpty ||
-        (normalizedSuggestions.length == 1 && fallbackParts.length > 1);
+    final fallbackSuggestions = _splitRawTasks(rawText)
+        .asMap()
+        .entries
+        .map(
+          (entry) => TaskSuggestion(
+            title: entry.value,
+            kind: entry.key == 0 ? TaskKind.mainline : TaskKind.bait,
+          ),
+        )
+        .toList();
 
-    final source = needsFallbackSplit
-        ? fallbackParts
-            .asMap()
-            .entries
-            .map(
-              (entry) => TaskSuggestion(
-                title: entry.value,
-                kind: entry.key == 0 ? TaskKind.mainline : TaskKind.bait,
-              ),
-            )
-            .toList()
-        : normalizedSuggestions;
+    final merged = <TaskSuggestion>[];
+    final seen = <String>{};
+    void append(TaskSuggestion item) {
+      final normalized = _normalizeTitle(item.title);
+      if (normalized.isEmpty) return;
+      final key = _fingerprint(normalized);
+      if (!seen.add(key)) return;
+      merged.add(TaskSuggestion(title: normalized, kind: item.kind));
+    }
 
+    for (final item in normalizedSuggestions) {
+      append(item);
+    }
+    for (final item in fallbackSuggestions) {
+      append(item);
+    }
+
+    if (merged.isEmpty) {
+      merged.add(TaskSuggestion(title: _normalizeTitle(rawText), kind: TaskKind.mainline));
+    }
+
+    final source = merged.take(8).toList();
     final timestamp = DateTime.now().microsecondsSinceEpoch;
     return source
         .asMap()
@@ -261,7 +279,7 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
         .map(
           (entry) => _EditableTaskDraft(
             id: '${timestamp}_${entry.key}',
-            title: _normalizeTitle(entry.value.title),
+            title: entry.value.title,
             kind: entry.value.kind,
             selected: true,
           ),
@@ -273,8 +291,18 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
     final text = rawText.replaceAll('\r\n', '\n').trim();
     if (text.isEmpty) return const <String>[];
 
-    final numbered = RegExp(
-      r'(?:^|[\n。；;])\s*(?:第?\s*[一二三四五六七八九十0-9]+\s*[、.．:：)\]])\s*([^\n。；;]+)',
+    final byStepLabel = RegExp(
+      r'(?:第\s*[一二三四五六七八九十0-9]+\s*[步项件]?[\s:：、.)）]?)\s*([^，,。；;\n]+)',
+      caseSensitive: false,
+    )
+        .allMatches(text)
+        .map((match) => _normalizeTitle(match.group(1) ?? ''))
+        .where((item) => item.isNotEmpty)
+        .toList();
+    if (byStepLabel.length >= 2) return byStepLabel.take(8).toList();
+
+    final byNumberedLine = RegExp(
+      r'(?:^|[\n。；;])\s*(?:[0-9]+[、.)）]|[一二三四五六七八九十]+[、.)）])\s*([^\n。；;]+)',
       multiLine: true,
       caseSensitive: false,
     )
@@ -282,36 +310,46 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
         .map((match) => _normalizeTitle(match.group(1) ?? ''))
         .where((item) => item.isNotEmpty)
         .toList();
-    if (numbered.length > 1) return numbered.take(8).toList();
-
-    final commaCount = RegExp(r'[，,、]').allMatches(text).length;
-    if (commaCount >= 2) {
-      final commaSplit = text
-          .split(RegExp(r'[，,、]'))
-          .map(_normalizeTitle)
-          .where((item) => item.isNotEmpty)
-          .toList();
-      if (commaSplit.length > 1) return commaSplit.take(8).toList();
-    }
+    if (byNumberedLine.length >= 2) return byNumberedLine.take(8).toList();
 
     final chunks = text
         .split(
           RegExp(
-            r'(?:\r?\n+|[。；;]|然后|接着|再做|再去|并且|并|以及|同时|最后|其次|and then|then|and)',
+            r'(?:\r?\n+|[，,、。；;]|然后|接着|再做|再去|并且|并|以及|同时|最后|其次|and then|then|and)',
             caseSensitive: false,
           ),
         )
         .map(_normalizeTitle)
         .where((item) => item.isNotEmpty)
         .toList();
-    if (chunks.isEmpty) return <String>[_normalizeTitle(text)];
-    return chunks.take(8).toList();
+    if (chunks.length >= 2) return chunks.take(8).toList();
+
+    final single = _normalizeTitle(text);
+    if (single.isEmpty) return const <String>[];
+    return <String>[single];
   }
 
   String _normalizeTitle(String raw) {
-    final compact = raw.replaceAll(RegExp(r'\s+'), ' ').trim();
-    if (compact.length <= 48) return compact;
-    return compact.substring(0, 48).trim();
+    var compact = raw.replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (compact.isEmpty) return '';
+
+    compact = compact
+        .replaceAll(RegExp(r'^[\-\*\u2022\(\[【「]+'), '')
+        .replaceAll(RegExp(r'[\)\]】」]+$'), '')
+        .trim();
+
+    compact = compact.replaceFirst(
+      RegExp(r'^(我要|我想|我需要|帮我|请你|麻烦你|然后|接着|再|先|先把|先去|今天|现在)\s*'),
+      '',
+    );
+
+    compact = compact
+        .replaceFirst(RegExp(r'^(把|将)\s*'), '')
+        .replaceAll(RegExp(r'[，,。；;：:]+$'), '')
+        .trim();
+
+    if (compact.length <= 64) return compact;
+    return compact.substring(0, 64).trim();
   }
 
   String _fingerprint(String raw) {
@@ -406,7 +444,7 @@ class _VoiceEditorBar extends StatelessWidget {
           TextField(
             controller: controller,
             minLines: 2,
-            maxLines: 2,
+            maxLines: 3,
             decoration: InputDecoration(
               hintText: transcript.isEmpty ? '等待识别结果…' : transcript,
               filled: true,
@@ -532,87 +570,93 @@ class _TaskConfirmDialogState extends State<_TaskConfirmDialog> {
                       ],
                     ),
                     child: Column(
-                    children: [
-                      const Text('确认并编辑任务', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
-                      const SizedBox(height: 6),
-                      Text(
-                        '可逐条编辑、勾选或删除；至少选择 1 条',
-                        style: TextStyle(color: Colors.black.withValues(alpha: 0.62)),
-                      ),
-                      const SizedBox(height: 12),
-                      Expanded(
-                        child: ListView.separated(
-                          itemCount: _drafts.length,
-                          separatorBuilder: (_, __) => const SizedBox(height: 10),
-                          itemBuilder: (context, index) {
-                            final draft = _drafts[index];
-                            return Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                              decoration: BoxDecoration(
-                                color: Colors.white.withValues(alpha: 0.72),
-                                borderRadius: BorderRadius.circular(14),
-                                border: Border.all(color: Colors.white.withValues(alpha: 0.86)),
-                              ),
-                              child: Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Checkbox(
-                                    value: draft.selected,
-                                    onChanged: (value) {
-                                      setState(() {
-                                        _drafts[index] = draft.copyWith(selected: value ?? false);
-                                      });
-                                    },
-                                  ),
-                                  Expanded(
-                                    child: TextFormField(
+                      children: [
+                        const Text(
+                          '确认并编辑任务',
+                          style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          '可逐条编辑、勾选或删除。建议把任务改成短句动作词，识别精度会更高。',
+                          style: TextStyle(color: Colors.black.withValues(alpha: 0.62)),
+                        ),
+                        const SizedBox(height: 12),
+                        Expanded(
+                          child: ListView.separated(
+                            itemCount: _drafts.length,
+                            separatorBuilder: (_, __) => const SizedBox(height: 10),
+                            itemBuilder: (context, index) {
+                              final draft = _drafts[index];
+                              return Container(
+                                padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withValues(alpha: 0.72),
+                                  borderRadius: BorderRadius.circular(14),
+                                  border: Border.all(color: Colors.white.withValues(alpha: 0.86)),
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        Checkbox(
+                                          value: draft.selected,
+                                          onChanged: (value) {
+                                            setState(() {
+                                              _drafts[index] = draft.copyWith(selected: value ?? false);
+                                            });
+                                          },
+                                        ),
+                                        _kindChip(draft.kind),
+                                        const Spacer(),
+                                        IconButton(
+                                          onPressed: _drafts.length <= 1
+                                              ? null
+                                              : () {
+                                                  setState(() => _drafts.removeAt(index));
+                                                },
+                                          icon: const Icon(Icons.delete_outline),
+                                        ),
+                                      ],
+                                    ),
+                                    TextFormField(
                                       key: ValueKey(draft.id),
                                       initialValue: draft.title,
+                                      minLines: 2,
+                                      maxLines: 4,
                                       onChanged: (value) {
                                         _drafts[index] = draft.copyWith(title: value);
                                       },
-                                      decoration: InputDecoration(
+                                      decoration: const InputDecoration(
                                         isDense: true,
-                                        prefixIcon: _kindIcon(draft.kind),
-                                        hintText: '任务标题',
+                                        hintText: '任务标题（可编辑）',
                                       ),
                                     ),
-                                  ),
-                                  IconButton(
-                                    onPressed: _drafts.length <= 1
-                                        ? null
-                                        : () {
-                                            setState(() => _drafts.removeAt(index));
-                                          },
-                                    icon: const Icon(Icons.delete_outline),
-                                  ),
-                                ],
-                              ),
-                            );
-                          },
+                                  ],
+                                ),
+                              );
+                            },
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 12),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: OutlinedButton(
-                              onPressed: () => Navigator.of(context).pop(),
-                              child: const Text('取消'),
+                        const SizedBox(height: 12),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: OutlinedButton(
+                                onPressed: () => Navigator.of(context).pop(),
+                                child: const Text('取消'),
+                              ),
                             ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: FilledButton(
-                              onPressed: selectedCount == 0
-                                  ? null
-                                  : () => Navigator.of(context).pop(_drafts),
-                              child: Text('加入任务 ($selectedCount)'),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: FilledButton(
+                                onPressed: selectedCount == 0 ? null : () => Navigator.of(context).pop(_drafts),
+                                child: Text('加入任务 ($selectedCount)'),
+                              ),
                             ),
-                          ),
-                        ],
-                      ),
-                    ],
+                          ],
+                        ),
+                      ],
                     ),
                   ),
                 ),
@@ -624,15 +668,39 @@ class _TaskConfirmDialogState extends State<_TaskConfirmDialog> {
     );
   }
 
-  Widget _kindIcon(TaskKind kind) {
+  Widget _kindChip(TaskKind kind) {
+    late final IconData icon;
+    late final String label;
     switch (kind) {
       case TaskKind.mainline:
-        return const Icon(Icons.flag, size: 16);
+        icon = Icons.flag;
+        label = '主线';
+        break;
       case TaskKind.bait:
-        return const Icon(Icons.bolt, size: 16);
+        icon = Icons.bolt;
+        label = '诱饵';
+        break;
       case TaskKind.recovery:
-        return const Icon(Icons.self_improvement, size: 16);
+        icon = Icons.self_improvement;
+        label = '恢复';
+        break;
     }
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(999),
+        color: Colors.white.withValues(alpha: 0.72),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.88)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 14, color: AppTokens.inkMuted),
+          const SizedBox(width: 4),
+          Text(label, style: const TextStyle(fontSize: 12, color: AppTokens.inkMuted)),
+        ],
+      ),
+    );
   }
 }
 
@@ -667,11 +735,7 @@ class _PressToTalkOrb extends ConsumerWidget {
             ),
           ],
         ),
-        child: Icon(
-          active ? Icons.mic : Icons.mic_none,
-          color: Colors.white,
-          size: 50,
-        ),
+        child: Icon(active ? Icons.mic : Icons.mic_none, color: Colors.white, size: 50),
       ),
     );
   }

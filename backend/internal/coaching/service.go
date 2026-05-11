@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -21,15 +22,15 @@ const (
 )
 
 type Profile struct {
-	Tone             string    `json:"tone"`
+	Tone              string    `json:"tone"`
 	CoachingIntensity Intensity `json:"coachingIntensity"`
-	NudgeFrequency   int       `json:"nudgeFrequency"`
+	NudgeFrequency    int       `json:"nudgeFrequency"`
 }
 
 type RuleType string
 
 const (
-	RuleSoftNudge         RuleType = "soft_nudge"
+	RuleSoftNudge          RuleType = "soft_nudge"
 	RuleRecoverySuggestion RuleType = "recovery_suggestion"
 )
 
@@ -139,7 +140,7 @@ func (s *Service) DoneSummary(ctx context.Context, userID uint64, when time.Time
 	if len(lines) > 5 {
 		lines = lines[:5]
 	}
-	return fmt.Sprintf("今天你完成了 %d 件事：\n• %s\n继续保持这个节奏就很好。", len(lines), strings.Join(lines, "\n• ")), nil
+	return fmt.Sprintf("今天你完成了 %d 件事：\n- %s\n继续保持这个节奏就很好。", len(lines), strings.Join(lines, "\n- ")), nil
 }
 
 func profileKey(userID uint64) string { return fmt.Sprintf("coaching:profile:%d", userID) }
@@ -192,9 +193,9 @@ func containsAny(text string, keywords []string) bool {
 func buildNudge(level Intensity) string {
 	switch level {
 	case IntensityGentle:
-		return "我懂你现在有点想躲开，我们先做一个2分钟最小动作：把第一步标题写出来。做完再决定下一步。"
+		return "我懂你现在有点想躲开，我们先做一个 2 分钟最小动作：先把第一步标题写出来。做完再决定下一步。"
 	case IntensityFocused:
-		return "先别拉长战线：现在只做主线第一步 3 分钟。完成后你可以选择继续，或切换到一个恢复动作。"
+		return "先别拉长战线：现在只做主线第一步 3 分钟。完成后你可以选择继续，或切到一个恢复动作。"
 	default:
 		return "我理解你现在想回避。先给自己一个最小动作：只做第一步 3 分钟；如果还是难，我们切到替代动作。"
 	}
@@ -205,7 +206,7 @@ func buildRecovery(level Intensity) string {
 	case IntensityGentle:
 		return "先别硬扛，我们做个恢复脚本：喝一口水，深呼吸三次，然后只做一个最小步骤。"
 	case IntensityFocused:
-		return "执行恢复脚本：60 秒呼吸 + 站起活动，然后回到主线第一步，限时 3 分钟。"
+		return "执行恢复脚本：30 秒呼吸 + 站起来活动，然后回到主线第一步，限时 3 分钟。"
 	default:
 		return "先恢复一下：离开屏幕 60 秒，做三次慢呼吸，再回来只推进主线第一步。"
 	}
@@ -216,16 +217,43 @@ func extractSteps(text string) []string {
 	if clean == "" {
 		return nil
 	}
-	parts := strings.FieldsFunc(clean, func(r rune) bool {
-		return r == '\n' || r == '。' || r == ';' || r == '；'
-	})
-	out := make([]string, 0, 6)
+	normalized := strings.ReplaceAll(clean, "\r\n", "\n")
+
+	byStep := regexp.MustCompile(`(?i)(?:第\s*[一二三四五六七八九十0-9]+\s*[步项件]?[\s:：、.)）]?)\s*([^，,。；;\n]+)`).
+		FindAllStringSubmatch(normalized, -1)
+	if len(byStep) >= 2 {
+		out := make([]string, 0, len(byStep))
+		for _, m := range byStep {
+			if len(m) < 2 {
+				continue
+			}
+			if item := normalizeStepTitle(m[1]); item != "" {
+				out = append(out, item)
+			}
+			if len(out) >= 8 {
+				break
+			}
+		}
+		if len(out) > 0 {
+			return out
+		}
+	}
+
+	parts := regexp.MustCompile(`(?i)(?:\r?\n+|[，,、。；;]|然后|接着|再做|再去|并且|并|以及|同时|最后|其次|and then|then|and)`).
+		Split(normalized, -1)
+
+	out := make([]string, 0, 8)
+	seen := make(map[string]struct{}, 8)
 	for _, part := range parts {
-		item := strings.TrimSpace(part)
-		item = strings.TrimLeft(item, "1234567890.、- ")
+		item := normalizeStepTitle(part)
 		if item == "" {
 			continue
 		}
+		key := strings.ToLower(strings.Join(strings.Fields(item), ""))
+		if _, ok := seen[key]; ok {
+			continue
+		}
+		seen[key] = struct{}{}
 		out = append(out, item)
 		if len(out) >= 8 {
 			break
@@ -234,6 +262,26 @@ func extractSteps(text string) []string {
 	return out
 }
 
+func normalizeStepTitle(raw string) string {
+	item := strings.TrimSpace(raw)
+	if item == "" {
+		return ""
+	}
+	item = strings.Join(strings.Fields(item), " ")
+	item = regexp.MustCompile(`(?i)^(?:第\s*[一二三四五六七八九十0-9]+\s*[步项件]?|step\s*[0-9]+|[0-9]+[、.)）]|[一二三四五六七八九十]+[、.)）])\s*`).
+		ReplaceAllString(item, "")
+	item = regexp.MustCompile(`(?i)^(?:我要|我想|我需要|帮我|请你|麻烦你|然后|接着|再|先|先把|先去|今天|现在)\s*`).
+		ReplaceAllString(item, "")
+	item = regexp.MustCompile(`^(?:把|将)\s*`).ReplaceAllString(item, "")
+	item = strings.Trim(item, "，,。；;：: ")
+	if item == "" {
+		return ""
+	}
+	if len([]rune(item)) > 64 {
+		item = string([]rune(item)[:64])
+	}
+	return strings.TrimSpace(item)
+}
 func classifySuggestions(steps []string) []TaskSuggestion {
 	if len(steps) == 0 {
 		return nil
@@ -243,7 +291,7 @@ func classifySuggestions(steps []string) []TaskSuggestion {
 	baitCount := 0
 	for _, step := range steps[1:] {
 		kind := "mainline"
-		if containsAny(strings.ToLower(step), []string{"休息", "呼吸", "喝水", "恢复", "放松", "walk"}) {
+		if containsAny(strings.ToLower(step), []string{"浼戞伅", "鍛煎惛", "鍠濇按", "鎭㈠", "鏀炬澗", "walk"}) {
 			kind = "recovery"
 		} else if baitCount < 2 {
 			kind = "bait"
