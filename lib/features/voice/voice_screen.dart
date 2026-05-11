@@ -20,7 +20,7 @@ class VoiceScreen extends ConsumerStatefulWidget {
 
 class _VoiceScreenState extends ConsumerState<VoiceScreen> {
   late final TextEditingController _editController;
-  String _lastSynced = '';
+  String _lastSyncedText = '';
   bool _isAnalyzingTasks = false;
   String _lastSubmitFingerprint = '';
   DateTime? _lastSubmitAt;
@@ -42,8 +42,8 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
     final service = ref.watch(voiceServiceProvider);
     final keyboardVisible = MediaQuery.viewInsetsOf(context).bottom > 0;
     final latest = service.lastFinalText.trim();
-    if (latest.isNotEmpty && latest != _lastSynced) {
-      _lastSynced = latest;
+    if (latest.isNotEmpty && latest != _lastSyncedText) {
+      _lastSyncedText = latest;
       _editController.text = latest;
     }
 
@@ -102,25 +102,33 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
                                         ),
                                         const SizedBox(height: 8),
                                         Text(
-                                          service.isListening ? '正在聆听…再次点击结束' : '点击麦克风开始',
-                                          style: const TextStyle(fontSize: 18, color: AppTokens.inkMuted),
+                                          service.isListening
+                                              ? '正在聆听中，点击麦克风结束'
+                                              : '点击麦克风开始说话',
+                                          style: const TextStyle(
+                                            fontSize: 18,
+                                            color: AppTokens.inkMuted,
+                                          ),
                                         ),
                                         if (service.errorMessage.trim().isNotEmpty) ...[
                                           const SizedBox(height: 8),
                                           Text(
                                             service.errorMessage,
                                             textAlign: TextAlign.center,
-                                            style: const TextStyle(fontSize: 14, color: Colors.redAccent),
+                                            style: const TextStyle(
+                                              fontSize: 14,
+                                              color: Colors.redAccent,
+                                            ),
                                           ),
                                         ],
                                         const SizedBox(height: 10),
-                              _VoiceEditorBar(
-                                service: service,
-                                controller: _editController,
-                                onSendToChat: _sendToChat,
-                                onAddTask: _addTask,
-                                isAnalyzingTasks: _isAnalyzingTasks,
-                              ),
+                                        _VoiceEditorBar(
+                                          service: service,
+                                          controller: _editController,
+                                          onSendToChat: _sendToChat,
+                                          onAddTask: _addTask,
+                                          isAnalyzingTasks: _isAnalyzingTasks,
+                                        ),
                                         const SizedBox(height: 8),
                                       ],
                                     ),
@@ -152,52 +160,33 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
 
   Future<void> _addTask() async {
     final text = _editController.text.trim();
-    if (text.isEmpty) return;
-    if (_isAnalyzingTasks) return;
+    if (text.isEmpty || _isAnalyzingTasks) return;
+
     setState(() => _isAnalyzingTasks = true);
     try {
       final analyze = await ref.read(coachingApiProvider).analyze(text);
       final suggestions = analyze?.suggestions ?? const <TaskSuggestion>[];
-      final drafts = suggestions.isEmpty
-          ? <_EditableTaskDraft>[
-              _EditableTaskDraft(
-                id: 'fallback',
-                title: _normalizeTitle(text),
-                kind: TaskKind.mainline,
-                selected: true,
-              ),
-            ]
-          : suggestions
-              .asMap()
-              .entries
-              .map((entry) => _EditableTaskDraft(
-                    id: '${entry.key}_${DateTime.now().millisecondsSinceEpoch}',
-                    title: _normalizeTitle(entry.value.title),
-                    kind: entry.value.kind,
-                    selected: true,
-                  ))
-              .toList();
+      final drafts = _buildDraftsFromAnalyze(text, suggestions);
 
       if (!mounted) return;
-      final selected = await showModalBottomSheet<List<_EditableTaskDraft>>(
+      final selectedDrafts = await showDialog<List<_EditableTaskDraft>>(
         context: context,
-        isScrollControlled: true,
-        backgroundColor: Colors.transparent,
-        builder: (ctx) => _TaskConfirmSheet(initialDrafts: drafts),
+        barrierDismissible: false,
+        barrierColor: Colors.black.withValues(alpha: 0.28),
+        builder: (_) => _TaskConfirmDialog(initialDrafts: drafts),
       );
-      if (selected == null || selected.isEmpty) return;
+      if (selectedDrafts == null || selectedDrafts.isEmpty) return;
 
-      final cleaned = selected
+      final cleaned = selectedDrafts
           .where((draft) => draft.selected)
           .map((draft) => draft.copyWith(title: _normalizeTitle(draft.title)))
           .where((draft) => draft.title.isNotEmpty)
           .toList();
       if (cleaned.isEmpty) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('至少选择 1 条有效任务')),
-          );
-        }
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('请至少选择 1 条有效任务')),
+        );
         return;
       }
 
@@ -208,11 +197,10 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
       if (_lastSubmitFingerprint == fingerprint &&
           _lastSubmitAt != null &&
           now.difference(_lastSubmitAt!) < const Duration(seconds: 10)) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('这批任务刚刚已添加')),
-          );
-        }
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('这批任务刚刚已添加，请勿重复提交')),
+        );
         return;
       }
 
@@ -222,28 +210,108 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
       }
       _lastSubmitFingerprint = fingerprint;
       _lastSubmitAt = now;
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('已添加 ${cleaned.length} 条任务')),
-        );
-      }
+
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('已添加 ${cleaned.length} 条任务')),
+      );
     } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('任务分析失败，请稍后重试')),
-        );
-      }
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('任务分析失败，请稍后重试')),
+      );
     } finally {
-      if (mounted) {
-        setState(() => _isAnalyzingTasks = false);
-      }
+      if (mounted) setState(() => _isAnalyzingTasks = false);
     }
+  }
+
+  List<_EditableTaskDraft> _buildDraftsFromAnalyze(
+    String rawText,
+    List<TaskSuggestion> suggestions,
+  ) {
+    final normalizedSuggestions = suggestions
+        .map((suggestion) => TaskSuggestion(
+              title: _normalizeTitle(suggestion.title),
+              kind: suggestion.kind,
+            ))
+        .where((suggestion) => suggestion.title.isNotEmpty)
+        .toList();
+
+    final fallbackParts = _splitRawTasks(rawText);
+    final needsFallbackSplit = normalizedSuggestions.isEmpty ||
+        (normalizedSuggestions.length == 1 && fallbackParts.length > 1);
+
+    final source = needsFallbackSplit
+        ? fallbackParts
+            .asMap()
+            .entries
+            .map(
+              (entry) => TaskSuggestion(
+                title: entry.value,
+                kind: entry.key == 0 ? TaskKind.mainline : TaskKind.bait,
+              ),
+            )
+            .toList()
+        : normalizedSuggestions;
+
+    final timestamp = DateTime.now().microsecondsSinceEpoch;
+    return source
+        .asMap()
+        .entries
+        .map(
+          (entry) => _EditableTaskDraft(
+            id: '${timestamp}_${entry.key}',
+            title: _normalizeTitle(entry.value.title),
+            kind: entry.value.kind,
+            selected: true,
+          ),
+        )
+        .toList();
+  }
+
+  List<String> _splitRawTasks(String rawText) {
+    final text = rawText.replaceAll('\r\n', '\n').trim();
+    if (text.isEmpty) return const <String>[];
+
+    final numbered = RegExp(
+      r'(?:^|[\n。；;])\s*(?:第?\s*[一二三四五六七八九十0-9]+\s*[、.．:：)\]])\s*([^\n。；;]+)',
+      multiLine: true,
+      caseSensitive: false,
+    )
+        .allMatches(text)
+        .map((match) => _normalizeTitle(match.group(1) ?? ''))
+        .where((item) => item.isNotEmpty)
+        .toList();
+    if (numbered.length > 1) return numbered.take(8).toList();
+
+    final commaCount = RegExp(r'[，,、]').allMatches(text).length;
+    if (commaCount >= 2) {
+      final commaSplit = text
+          .split(RegExp(r'[，,、]'))
+          .map(_normalizeTitle)
+          .where((item) => item.isNotEmpty)
+          .toList();
+      if (commaSplit.length > 1) return commaSplit.take(8).toList();
+    }
+
+    final chunks = text
+        .split(
+          RegExp(
+            r'(?:\r?\n+|[。；;]|然后|接着|再做|再去|并且|并|以及|同时|最后|其次|and then|then|and)',
+            caseSensitive: false,
+          ),
+        )
+        .map(_normalizeTitle)
+        .where((item) => item.isNotEmpty)
+        .toList();
+    if (chunks.isEmpty) return <String>[_normalizeTitle(text)];
+    return chunks.take(8).toList();
   }
 
   String _normalizeTitle(String raw) {
     final compact = raw.replaceAll(RegExp(r'\s+'), ' ').trim();
-    if (compact.length <= 36) return compact;
-    return compact.substring(0, 36).trim();
+    if (compact.length <= 48) return compact;
+    return compact.substring(0, 48).trim();
   }
 
   String _fingerprint(String raw) {
@@ -266,7 +334,7 @@ class _VoiceTopBar extends StatelessWidget {
               children: [
                 Text('语音助手', style: TextStyle(fontSize: 34, fontWeight: FontWeight.w700)),
                 SizedBox(height: 3),
-                Text('点击开始，点击结束', style: TextStyle(color: AppTokens.inkMuted, fontSize: 18)),
+                Text('点击开始，再点一次结束', style: TextStyle(color: AppTokens.inkMuted, fontSize: 18)),
               ],
             ),
           ),
@@ -291,7 +359,10 @@ class _MicHalo extends StatelessWidget {
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         boxShadow: [
-          BoxShadow(color: AppTokens.accentIndigo.withValues(alpha: 0.33), blurRadius: 50),
+          BoxShadow(
+            color: AppTokens.accentIndigo.withValues(alpha: 0.33),
+            blurRadius: 50,
+          ),
         ],
       ),
       child: const Center(child: _PressToTalkOrb()),
@@ -316,8 +387,7 @@ class _VoiceEditorBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final transcript =
-        service.isListening ? service.currentText.trim() : service.lastFinalText.trim();
+    final transcript = service.isListening ? service.currentText.trim() : service.lastFinalText.trim();
     final subtitle = service.isListening ? '识别中（实时文本）' : '识别后可修改再发送';
 
     return Container(
@@ -364,7 +434,7 @@ class _VoiceEditorBar extends StatelessWidget {
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
                       : const Icon(Icons.checklist),
-                  label: Text(isAnalyzingTasks ? '分析中...' : '加入任务'),
+                  label: Text(isAnalyzingTasks ? '分析中…' : '加入任务'),
                 ),
               ),
             ],
@@ -403,16 +473,16 @@ class _EditableTaskDraft {
   }
 }
 
-class _TaskConfirmSheet extends StatefulWidget {
-  const _TaskConfirmSheet({required this.initialDrafts});
+class _TaskConfirmDialog extends StatefulWidget {
+  const _TaskConfirmDialog({required this.initialDrafts});
 
   final List<_EditableTaskDraft> initialDrafts;
 
   @override
-  State<_TaskConfirmSheet> createState() => _TaskConfirmSheetState();
+  State<_TaskConfirmDialog> createState() => _TaskConfirmDialogState();
 }
 
-class _TaskConfirmSheetState extends State<_TaskConfirmSheet> {
+class _TaskConfirmDialogState extends State<_TaskConfirmDialog> {
   late List<_EditableTaskDraft> _drafts;
 
   @override
@@ -423,85 +493,127 @@ class _TaskConfirmSheetState extends State<_TaskConfirmSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final selectedCount = _drafts.where((draft) => draft.selected && draft.title.trim().isNotEmpty).length;
+    final selectedCount = _drafts.where((d) => d.selected && d.title.trim().isNotEmpty).length;
+
     return SafeArea(
-      child: Padding(
-        padding: EdgeInsets.only(
-          left: 12,
-          right: 12,
-          bottom: MediaQuery.viewInsetsOf(context).bottom + 12,
-          top: 12,
-        ),
-        child: Material(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(20),
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Text('确认并编辑任务', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
-                const SizedBox(height: 10),
-                Flexible(
-                  child: ListView.separated(
-                    shrinkWrap: true,
-                    itemCount: _drafts.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 8),
-                    itemBuilder: (context, index) {
-                      final draft = _drafts[index];
-                      return Row(
-                        children: [
-                          Checkbox(
-                            value: draft.selected,
-                            onChanged: (value) => setState(() {
-                              _drafts[index] = draft.copyWith(selected: value ?? false);
-                            }),
-                          ),
-                          Expanded(
-                            child: TextFormField(
-                              initialValue: draft.title,
-                              onChanged: (value) => _drafts[index] = draft.copyWith(title: value),
-                              decoration: InputDecoration(
-                                isDense: true,
-                                prefixIcon: _kindIcon(draft.kind),
-                                hintText: '任务标题',
+      child: Center(
+        child: AnimatedPadding(
+          duration: const Duration(milliseconds: 150),
+          padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 560),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(28),
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+                child: Container(
+                  width: MediaQuery.sizeOf(context).width * 0.92,
+                  height: MediaQuery.sizeOf(context).height * 0.72,
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        Colors.white.withValues(alpha: 0.78),
+                        Colors.white.withValues(alpha: 0.68),
+                      ],
+                    ),
+                    borderRadius: BorderRadius.circular(28),
+                    border: Border.all(color: Colors.white.withValues(alpha: 0.70)),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.08),
+                        blurRadius: 24,
+                        offset: const Offset(0, 14),
+                      ),
+                    ],
+                  ),
+                  child: Column(
+                    children: [
+                      const Text('确认并编辑任务', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+                      const SizedBox(height: 6),
+                      Text(
+                        '可逐条编辑、勾选或删除；至少选择 1 条',
+                        style: TextStyle(color: Colors.black.withValues(alpha: 0.62)),
+                      ),
+                      const SizedBox(height: 12),
+                      Expanded(
+                        child: ListView.separated(
+                          itemCount: _drafts.length,
+                          separatorBuilder: (_, __) => const SizedBox(height: 10),
+                          itemBuilder: (context, index) {
+                            final draft = _drafts[index];
+                            return Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.72),
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(color: Colors.white.withValues(alpha: 0.86)),
                               ),
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Checkbox(
+                                    value: draft.selected,
+                                    onChanged: (value) {
+                                      setState(() {
+                                        _drafts[index] = draft.copyWith(selected: value ?? false);
+                                      });
+                                    },
+                                  ),
+                                  Expanded(
+                                    child: TextFormField(
+                                      key: ValueKey(draft.id),
+                                      initialValue: draft.title,
+                                      onChanged: (value) {
+                                        _drafts[index] = draft.copyWith(title: value);
+                                      },
+                                      decoration: InputDecoration(
+                                        isDense: true,
+                                        prefixIcon: _kindIcon(draft.kind),
+                                        hintText: '任务标题',
+                                      ),
+                                    ),
+                                  ),
+                                  IconButton(
+                                    onPressed: _drafts.length <= 1
+                                        ? null
+                                        : () {
+                                            setState(() => _drafts.removeAt(index));
+                                          },
+                                    icon: const Icon(Icons.delete_outline),
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton(
+                              onPressed: () => Navigator.of(context).pop(),
+                              child: const Text('取消'),
                             ),
                           ),
-                          IconButton(
-                            onPressed: _drafts.length <= 1
-                                ? null
-                                : () => setState(() {
-                                      _drafts.removeAt(index);
-                                    }),
-                            icon: const Icon(Icons.delete_outline),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: FilledButton(
+                              onPressed: selectedCount == 0
+                                  ? null
+                                  : () => Navigator.of(context).pop(_drafts),
+                              child: Text('加入任务 ($selectedCount)'),
+                            ),
                           ),
                         ],
-                      );
-                    },
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: () => Navigator.of(context).pop(),
-                        child: const Text('取消'),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: FilledButton(
-                        onPressed: selectedCount == 0
-                            ? null
-                            : () => Navigator.of(context).pop(_drafts),
-                        child: Text('加入任务 ($selectedCount)'),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
+              ),
             ),
           ),
         ),
@@ -552,7 +664,11 @@ class _PressToTalkOrb extends ConsumerWidget {
             ),
           ],
         ),
-        child: Icon(active ? Icons.mic : Icons.mic_none, color: Colors.white, size: 50),
+        child: Icon(
+          active ? Icons.mic : Icons.mic_none,
+          color: Colors.white,
+          size: 50,
+        ),
       ),
     );
   }
@@ -560,6 +676,7 @@ class _PressToTalkOrb extends ConsumerWidget {
 
 class _CircleIcon extends StatelessWidget {
   const _CircleIcon({required this.icon});
+
   final IconData icon;
 
   @override
