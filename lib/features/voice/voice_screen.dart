@@ -1,5 +1,6 @@
 import 'dart:ui';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -19,6 +20,38 @@ class VoiceScreen extends ConsumerStatefulWidget {
 }
 
 class _VoiceScreenState extends ConsumerState<VoiceScreen> {
+  static final RegExp _spokenPrefixPattern = RegExp(
+    r'^(我要|我想|我需要|帮我|请你|麻烦你|然后|接着|再|先|先把|先去|今天|现在)\s*',
+    caseSensitive: false,
+  );
+
+  static final RegExp _numberedStepPattern = RegExp(
+    r'(?:第\s*[一二三四五六七八九十0-9]+\s*[步项件]?[\s:：、.)）]?)\s*([^，,。；;\n]+)',
+    caseSensitive: false,
+  );
+
+  static final RegExp _numberedLinePattern = RegExp(
+    r'(?:^|[\n。；;])\s*(?:[0-9]+[、.)）]|[一二三四五六七八九十]+[、.)）])\s*([^\n。；;]+)',
+    multiLine: true,
+    caseSensitive: false,
+  );
+
+  static final RegExp _splitDelimiterPattern = RegExp(
+    r'(?:\r?\n+|[，,、。；;]|然后|接着|再做|再去|并且|并|以及|同时|最后|其次|and then|then|and)',
+    caseSensitive: false,
+  );
+
+  static final List<String> _recoveryKeywords = <String>[
+    '休息',
+    '呼吸',
+    '喝水',
+    '恢复',
+    '放松',
+    '散步',
+    'walk',
+    'break',
+  ];
+
   late final TextEditingController _editController;
   String _lastSyncedText = '';
   bool _isAnalyzingTasks = false;
@@ -165,8 +198,18 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
     setState(() => _isAnalyzingTasks = true);
     try {
       final analyze = await ref.read(coachingApiProvider).analyze(text);
-      final suggestions = analyze?.suggestions ?? const <TaskSuggestion>[];
-      final drafts = _buildDraftsFromAnalyze(text, suggestions);
+      final cloudSuggestions = analyze?.suggestions ?? const <TaskSuggestion>[];
+      final drafts = _buildTaskDrafts(
+        input: text,
+        cloudSuggestions: cloudSuggestions,
+      );
+
+      final ruleMessage = analyze?.ruleMessage?.trim();
+      if (mounted && ruleMessage != null && ruleMessage.isNotEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(ruleMessage)),
+        );
+      }
 
       if (!mounted) return;
       final selectedDrafts = await showDialog<List<_EditableTaskDraft>>(
@@ -225,55 +268,38 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
     }
   }
 
-  List<_EditableTaskDraft> _buildDraftsFromAnalyze(
-    String rawText,
-    List<TaskSuggestion> suggestions,
-  ) {
-    final normalizedSuggestions = suggestions
-        .map(
-          (suggestion) => TaskSuggestion(
-            title: _normalizeTitle(suggestion.title),
-            kind: suggestion.kind,
-          ),
-        )
-        .where((suggestion) => suggestion.title.isNotEmpty)
-        .toList();
+  List<_EditableTaskDraft> _buildTaskDrafts({
+    required String input,
+    required List<TaskSuggestion> cloudSuggestions,
+  }) {
+    final local = _buildLocalSuggestions(input);
+    final merged = <TaskSuggestion>[...local];
 
-    final fallbackSuggestions = _splitRawTasks(rawText)
-        .asMap()
-        .entries
-        .map(
-          (entry) => TaskSuggestion(
-            title: entry.value,
-            kind: entry.key == 0 ? TaskKind.mainline : TaskKind.bait,
-          ),
-        )
-        .toList();
-
-    final merged = <TaskSuggestion>[];
-    final seen = <String>{};
-    void append(TaskSuggestion item) {
-      final normalized = _normalizeTitle(item.title);
-      if (normalized.isEmpty) return;
-      final key = _fingerprint(normalized);
-      if (!seen.add(key)) return;
-      merged.add(TaskSuggestion(title: normalized, kind: item.kind));
-    }
-
-    for (final item in normalizedSuggestions) {
-      append(item);
-    }
-    for (final item in fallbackSuggestions) {
-      append(item);
+    if (local.length < 2) {
+      final existing = <String>{...local.map((item) => _fingerprint(item.title))};
+      for (final item in cloudSuggestions) {
+        final title = _normalizeTitle(item.title);
+        if (title.isEmpty) continue;
+        final key = _fingerprint(title);
+        if (existing.contains(key)) continue;
+        existing.add(key);
+        merged.add(TaskSuggestion(title: title, kind: item.kind));
+        if (merged.length >= 8) break;
+      }
     }
 
     if (merged.isEmpty) {
-      merged.add(TaskSuggestion(title: _normalizeTitle(rawText), kind: TaskKind.mainline));
+      final fallback = _normalizeTitle(input);
+      merged.add(TaskSuggestion(
+        title: fallback.isEmpty ? '补充一个最小可执行动作' : fallback,
+        kind: TaskKind.mainline,
+      ));
     }
 
-    final source = merged.take(8).toList();
     final timestamp = DateTime.now().microsecondsSinceEpoch;
-    return source
+    return merged
+        .take(8)
+        .toList()
         .asMap()
         .entries
         .map(
@@ -287,73 +313,182 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
         .toList();
   }
 
-  List<String> _splitRawTasks(String rawText) {
-    final text = rawText.replaceAll('\r\n', '\n').trim();
-    if (text.isEmpty) return const <String>[];
+  List<TaskSuggestion> _buildLocalSuggestions(String input) {
+    final normalizedInput = input.replaceAll('\r\n', '\n').trim();
+    if (normalizedInput.isEmpty) return const <TaskSuggestion>[];
 
-    final byStepLabel = RegExp(
-      r'(?:第\s*[一二三四五六七八九十0-9]+\s*[步项件]?[\s:：、.)）]?)\s*([^，,。；;\n]+)',
-      caseSensitive: false,
-    )
-        .allMatches(text)
-        .map((match) => _normalizeTitle(match.group(1) ?? ''))
-        .where((item) => item.isNotEmpty)
+    _debugLog('拆解输入: $normalizedInput');
+    final segmented = _segmentCandidates(normalizedInput);
+    final deduped = _dedupeCandidates(segmented);
+    final classified = _classifyCandidates(deduped);
+    _debugLog('拆解输出: ${classified.map((e) => '${e.kind.name}:${e.title}').join(' | ')}');
+    return classified;
+  }
+
+  List<_TaskCandidate> _segmentCandidates(String input) {
+    final byStep = _numberedStepPattern
+        .allMatches(input)
+        .map((match) => _TaskCandidate(
+              title: _normalizeTitle(match.group(1) ?? ''),
+              startIndex: match.start,
+            ))
+        .where((item) => item.title.isNotEmpty)
         .toList();
-    if (byStepLabel.length >= 2) return byStepLabel.take(8).toList();
+    if (byStep.length >= 2) return byStep;
 
-    final byNumberedLine = RegExp(
-      r'(?:^|[\n。；;])\s*(?:[0-9]+[、.)）]|[一二三四五六七八九十]+[、.)）])\s*([^\n。；;]+)',
-      multiLine: true,
-      caseSensitive: false,
-    )
-        .allMatches(text)
-        .map((match) => _normalizeTitle(match.group(1) ?? ''))
-        .where((item) => item.isNotEmpty)
+    final byNumberedLine = _numberedLinePattern
+        .allMatches(input)
+        .map((match) => _TaskCandidate(
+              title: _normalizeTitle(match.group(1) ?? ''),
+              startIndex: match.start,
+            ))
+        .where((item) => item.title.isNotEmpty)
         .toList();
-    if (byNumberedLine.length >= 2) return byNumberedLine.take(8).toList();
+    if (byNumberedLine.length >= 2) return byNumberedLine;
 
-    final chunks = text
-        .split(
-          RegExp(
-            r'(?:\r?\n+|[，,、。；;]|然后|接着|再做|再去|并且|并|以及|同时|最后|其次|and then|then|and)',
-            caseSensitive: false,
-          ),
-        )
-        .map(_normalizeTitle)
-        .where((item) => item.isNotEmpty)
-        .toList();
-    if (chunks.length >= 2) return chunks.take(8).toList();
+    final chunks = <_TaskCandidate>[];
+    var cursor = 0;
+    for (final match in _splitDelimiterPattern.allMatches(input)) {
+      if (cursor < match.start) {
+        final raw = input.substring(cursor, match.start);
+        final title = _normalizeTitle(raw);
+        if (title.isNotEmpty) {
+          chunks.add(_TaskCandidate(title: title, startIndex: cursor));
+        }
+      }
+      cursor = match.end;
+    }
+    if (cursor < input.length) {
+      final raw = input.substring(cursor);
+      final title = _normalizeTitle(raw);
+      if (title.isNotEmpty) {
+        chunks.add(_TaskCandidate(title: title, startIndex: cursor));
+      }
+    }
 
-    final single = _normalizeTitle(text);
-    if (single.isEmpty) return const <String>[];
-    return <String>[single];
+    if (chunks.isNotEmpty) return chunks;
+    final single = _normalizeTitle(input);
+    if (single.isEmpty) return const <_TaskCandidate>[];
+    return <_TaskCandidate>[_TaskCandidate(title: single, startIndex: 0)];
+  }
+
+  List<_TaskCandidate> _dedupeCandidates(List<_TaskCandidate> source) {
+    final exact = <_TaskCandidate>[];
+    final fingerprints = <String>{};
+    for (final item in source) {
+      final key = _fingerprint(item.title);
+      if (key.isEmpty) continue;
+      if (!fingerprints.add(key)) {
+        _debugLog('去重(完全重复): ${item.title}');
+        continue;
+      }
+      exact.add(item);
+    }
+
+    final removed = <int>{};
+    for (var i = 0; i < exact.length; i++) {
+      if (removed.contains(i)) continue;
+      for (var j = 0; j < exact.length; j++) {
+        if (i == j || removed.contains(j)) continue;
+        final a = exact[i].title;
+        final b = exact[j].title;
+        if (a == b || a.length <= b.length) continue;
+        if (_isMeaningfulContainment(longer: a, shorter: b)) {
+          removed.add(i);
+          _debugLog('去重(包含关系): "$a" -> 保留 "$b"');
+          break;
+        }
+      }
+    }
+
+    final kept = <_TaskCandidate>[];
+    for (var idx = 0; idx < exact.length; idx++) {
+      if (!removed.contains(idx)) kept.add(exact[idx]);
+    }
+
+    kept.sort((a, b) => a.startIndex.compareTo(b.startIndex));
+    return kept.take(8).toList();
+  }
+
+  bool _isMeaningfulContainment({
+    required String longer,
+    required String shorter,
+  }) {
+    if (shorter.length < 4) return false;
+    if (!longer.contains(shorter)) return false;
+    if (longer.length - shorter.length < 2) return false;
+    return true;
+  }
+
+  List<TaskSuggestion> _classifyCandidates(List<_TaskCandidate> source) {
+    if (source.isEmpty) return const <TaskSuggestion>[];
+    final suggestions = <TaskSuggestion>[];
+    var hasMainline = false;
+    var baitCount = 0;
+
+    for (final item in source) {
+      final text = item.title;
+      final lower = text.toLowerCase();
+      if (_recoveryKeywords.any(lower.contains)) {
+        suggestions.add(TaskSuggestion(title: text, kind: TaskKind.recovery));
+        continue;
+      }
+      if (!hasMainline) {
+        suggestions.add(TaskSuggestion(title: text, kind: TaskKind.mainline));
+        hasMainline = true;
+        continue;
+      }
+      if (baitCount < 2) {
+        suggestions.add(TaskSuggestion(title: text, kind: TaskKind.bait));
+        baitCount++;
+      } else {
+        suggestions.add(TaskSuggestion(title: text, kind: TaskKind.mainline));
+      }
+    }
+
+    if (suggestions.isEmpty) {
+      return <TaskSuggestion>[
+        TaskSuggestion(title: source.first.title, kind: TaskKind.mainline),
+      ];
+    }
+    return suggestions;
   }
 
   String _normalizeTitle(String raw) {
-    var compact = raw.replaceAll(RegExp(r'\s+'), ' ').trim();
-    if (compact.isEmpty) return '';
+    var value = raw.replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (value.isEmpty) return '';
 
-    compact = compact
+    value = value
         .replaceAll(RegExp(r'^[\-\*\u2022\(\[【「]+'), '')
         .replaceAll(RegExp(r'[\)\]】」]+$'), '')
         .trim();
 
-    compact = compact.replaceFirst(
-      RegExp(r'^(我要|我想|我需要|帮我|请你|麻烦你|然后|接着|再|先|先把|先去|今天|现在)\s*'),
+    value = value.replaceFirst(
+      RegExp(
+        r'^(?:第\s*[一二三四五六七八九十0-9]+\s*[步项件]?|step\s*[0-9]+|[0-9]+[、.)）]|[一二三四五六七八九十]+[、.)）])\s*',
+        caseSensitive: false,
+      ),
       '',
     );
+    value = value.replaceFirst(_spokenPrefixPattern, '');
+    value = value.replaceFirst(RegExp(r'^(把|将)\s*'), '');
+    value = value.replaceAll(RegExp(r'[，,。；;：:]+$'), '').trim();
 
-    compact = compact
-        .replaceFirst(RegExp(r'^(把|将)\s*'), '')
-        .replaceAll(RegExp(r'[，,。；;：:]+$'), '')
-        .trim();
-
-    if (compact.length <= 64) return compact;
-    return compact.substring(0, 64).trim();
+    if (value.length <= 64) return value;
+    return value.substring(0, 64).trim();
   }
 
   String _fingerprint(String raw) {
-    return raw.toLowerCase().replaceAll(RegExp(r'\s+'), '');
+    return raw
+        .toLowerCase()
+        .replaceAll(RegExp(r'\s+'), '')
+        .replaceAll(RegExp(r'[^\w\u4e00-\u9fff]'), '');
+  }
+
+  void _debugLog(String message) {
+    if (kDebugMode) {
+      debugPrint('VoiceTaskPipeline: $message');
+    }
   }
 }
 
@@ -483,6 +618,16 @@ class _VoiceEditorBar extends StatelessWidget {
   }
 }
 
+class _TaskCandidate {
+  const _TaskCandidate({
+    required this.title,
+    required this.startIndex,
+  });
+
+  final String title;
+  final int startIndex;
+}
+
 class _EditableTaskDraft {
   const _EditableTaskDraft({
     required this.id,
@@ -577,7 +722,7 @@ class _TaskConfirmDialogState extends State<_TaskConfirmDialog> {
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          '可逐条编辑、勾选或删除。建议把任务改成短句动作词，识别精度会更高。',
+                          '可逐条编辑、勾选或删除。建议改成短句动作词，提取精度更高。',
                           style: TextStyle(color: Colors.black.withValues(alpha: 0.62)),
                         ),
                         const SizedBox(height: 12),
@@ -612,9 +757,7 @@ class _TaskConfirmDialogState extends State<_TaskConfirmDialog> {
                                         IconButton(
                                           onPressed: _drafts.length <= 1
                                               ? null
-                                              : () {
-                                                  setState(() => _drafts.removeAt(index));
-                                                },
+                                              : () => setState(() => _drafts.removeAt(index)),
                                           icon: const Icon(Icons.delete_outline),
                                         ),
                                       ],
