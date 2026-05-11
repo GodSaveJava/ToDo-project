@@ -37,6 +37,7 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
   @override
   Widget build(BuildContext context) {
     final service = ref.watch(voiceServiceProvider);
+    final keyboardVisible = MediaQuery.viewInsetsOf(context).bottom > 0;
     final latest = service.lastFinalText.trim();
     if (latest.isNotEmpty && latest != _lastSynced) {
       _lastSynced = latest;
@@ -86,10 +87,16 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
                                     child: Column(
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
-                                        const SizedBox(height: 20),
-                                        const _MicHalo(),
-                                        const SizedBox(height: 16),
-                                        const Text('语音输入', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w700)),
+                                        const SizedBox(height: 14),
+                                        _MicHalo(compact: keyboardVisible),
+                                        const SizedBox(height: 12),
+                                        Text(
+                                          '语音输入',
+                                          style: TextStyle(
+                                            fontSize: keyboardVisible ? 24 : 30,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
                                         const SizedBox(height: 8),
                                         Text(
                                           service.isListening ? '正在聆听…再次点击结束' : '点击麦克风开始',
@@ -103,13 +110,14 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
                                             style: const TextStyle(fontSize: 14, color: Colors.redAccent),
                                           ),
                                         ],
-                                        const SizedBox(height: 12),
+                                        const SizedBox(height: 10),
                                         _VoiceEditorBar(
                                           service: service,
                                           controller: _editController,
                                           onSendToChat: _sendToChat,
                                           onAddTask: _addTask,
                                         ),
+                                        const SizedBox(height: 8),
                                       ],
                                     ),
                                   ),
@@ -172,13 +180,16 @@ class _VoiceTopBar extends StatelessWidget {
 }
 
 class _MicHalo extends StatelessWidget {
-  const _MicHalo();
+  const _MicHalo({required this.compact});
+
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
+    final size = compact ? 128.0 : 200.0;
     return Container(
-      width: 200,
-      height: 200,
+      width: size,
+      height: size,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         boxShadow: [
@@ -225,7 +236,7 @@ class _VoiceEditorBar extends StatelessWidget {
           TextField(
             controller: controller,
             minLines: 2,
-            maxLines: 3,
+            maxLines: 2,
             decoration: InputDecoration(
               hintText: transcript.isEmpty ? '等待识别结果…' : transcript,
               filled: true,
@@ -233,20 +244,17 @@ class _VoiceEditorBar extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 10),
-          Wrap(
-            spacing: 10,
-            runSpacing: 10,
+          Row(
             children: [
-              SizedBox(
-                width: 146,
+              Expanded(
                 child: OutlinedButton.icon(
                   onPressed: onSendToChat,
                   icon: const Icon(Icons.send),
                   label: const Text('发送到聊天'),
                 ),
               ),
-              SizedBox(
-                width: 146,
+              const SizedBox(width: 8),
+              Expanded(
                 child: FilledButton.icon(
                   onPressed: onAddTask,
                   icon: const Icon(Icons.checklist),
