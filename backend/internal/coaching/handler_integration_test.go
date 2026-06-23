@@ -24,7 +24,6 @@ func TestCoachingHandlers_ProfileAnalyzeSummary(t *testing.T) {
 	r, kv, taskStore, tokenRepo := newTestRouter(t)
 	access := signInAndGetAccessToken(t, r, kv)
 
-	// save profile
 	{
 		body := mustJSON(t, map[string]any{
 			"tone":              "calm",
@@ -41,7 +40,6 @@ func TestCoachingHandlers_ProfileAnalyzeSummary(t *testing.T) {
 		}
 	}
 
-	// get profile
 	{
 		req := httptest.NewRequest(http.MethodGet, "/v1/coaching/profile", nil)
 		req.Header.Set("Authorization", "Bearer "+access)
@@ -52,7 +50,6 @@ func TestCoachingHandlers_ProfileAnalyzeSummary(t *testing.T) {
 		}
 	}
 
-	// analyze should be gated by nudgeFrequency=3
 	for i := 1; i <= 3; i++ {
 		body := mustJSON(t, map[string]any{"input": "我想刷手机，等会做"})
 		req := httptest.NewRequest(http.MethodPost, "/v1/coaching/analyze", bytes.NewReader(body))
@@ -63,6 +60,18 @@ func TestCoachingHandlers_ProfileAnalyzeSummary(t *testing.T) {
 		if rr.Code != http.StatusOK {
 			t.Fatalf("analyze expected 200 got=%d body=%s", rr.Code, rr.Body.String())
 		}
+		if !bytes.Contains(rr.Body.Bytes(), []byte("\"actions\"")) {
+			t.Fatalf("analyze should include actions body=%s", rr.Body.String())
+		}
+		if !bytes.Contains(rr.Body.Bytes(), []byte("\"reply\"")) {
+			t.Fatalf("analyze should include reply body=%s", rr.Body.String())
+		}
+		if !bytes.Contains(rr.Body.Bytes(), []byte("\"stage\"")) {
+			t.Fatalf("analyze should include stage body=%s", rr.Body.String())
+		}
+		if !bytes.Contains(rr.Body.Bytes(), []byte("\"focusGoal\"")) {
+			t.Fatalf("analyze should include focusGoal body=%s", rr.Body.String())
+		}
 		if i < 3 && bytes.Contains(rr.Body.Bytes(), []byte("soft_nudge")) {
 			t.Fatalf("analyze call %d should not emit nudge", i)
 		}
@@ -71,7 +80,6 @@ func TestCoachingHandlers_ProfileAnalyzeSummary(t *testing.T) {
 		}
 	}
 
-	// create one done task for summary
 	userID, ok, err := tokenRepo.ParseAccessToken(access)
 	if err != nil || !ok {
 		t.Fatalf("parse access failed err=%v", err)
@@ -85,7 +93,6 @@ func TestCoachingHandlers_ProfileAnalyzeSummary(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// done summary
 	{
 		req := httptest.NewRequest(http.MethodGet, "/v1/coaching/done-summary", nil)
 		req.Header.Set("Authorization", "Bearer "+access)
@@ -97,6 +104,33 @@ func TestCoachingHandlers_ProfileAnalyzeSummary(t *testing.T) {
 		if !bytes.Contains(rr.Body.Bytes(), []byte("summary")) {
 			t.Fatalf("done summary missing summary body=%s", rr.Body.String())
 		}
+	}
+}
+
+func TestCoachingAnalyze_PlanLockRoundTrip(t *testing.T) {
+	t.Parallel()
+	gin.SetMode(gin.TestMode)
+
+	r, kv, _, _ := newTestRouter(t)
+	access := signInAndGetAccessToken(t, r, kv)
+
+	body := mustJSON(t, map[string]any{
+		"input":      "启动阶段",
+		"planLocked": true,
+	})
+	req := httptest.NewRequest(http.MethodPost, "/v1/coaching/analyze", bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+access)
+	rr := httptest.NewRecorder()
+	r.ServeHTTP(rr, req)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("analyze expected 200 got=%d body=%s", rr.Code, rr.Body.String())
+	}
+	if !bytes.Contains(rr.Body.Bytes(), []byte("\"planLocked\":true")) {
+		t.Fatalf("expected analyze response to preserve plan lock body=%s", rr.Body.String())
+	}
+	if bytes.Contains(rr.Body.Bytes(), []byte("join_plan")) {
+		t.Fatalf("expected preserved plan lock to suppress join_plan body=%s", rr.Body.String())
 	}
 }
 
@@ -132,7 +166,7 @@ func newTestRouter(t *testing.T) (*gin.Engine, *store.Memory, *data.MemoryTaskSt
 	authSvc := auth.NewService(cfg, users, tokenRepo, kv, sms.NewMockSender())
 	authHandler := auth.NewHandler(authSvc)
 	taskStore := data.NewMemoryTaskStore()
-	coachingSvc := NewService(kv, taskStore)
+	coachingSvc := NewService(kv, taskStore, nil)
 	coachingHandler := NewHandler(coachingSvc, tokenRepo)
 
 	r := gin.New()

@@ -20,13 +20,20 @@ func NewHandler(svc *Service, tokenRepo *auth.TokenRepo) *Handler {
 }
 
 type saveProfileReq struct {
-	Tone             string `json:"tone"`
+	Tone              string `json:"tone"`
 	CoachingIntensity string `json:"coachingIntensity"`
-	NudgeFrequency   int    `json:"nudgeFrequency"`
+	NudgeFrequency    int    `json:"nudgeFrequency"`
+}
+
+type historyMessage struct {
+	Role    string `json:"role"`
+	Content string `json:"content"`
 }
 
 type analyzeReq struct {
-	Input string `json:"input"`
+	Input      string           `json:"input"`
+	PlanLocked bool             `json:"planLocked"`
+	History    []historyMessage `json:"history,omitempty"`
 }
 
 func (h *Handler) GetProfile(c *gin.Context) {
@@ -53,9 +60,9 @@ func (h *Handler) SaveProfile(c *gin.Context) {
 		return
 	}
 	saved, err := h.svc.SaveProfile(c.Request.Context(), userID, Profile{
-		Tone:             strings.TrimSpace(req.Tone),
+		Tone:              strings.TrimSpace(req.Tone),
 		CoachingIntensity: Intensity(strings.TrimSpace(req.CoachingIntensity)),
-		NudgeFrequency:   req.NudgeFrequency,
+		NudgeFrequency:    req.NudgeFrequency,
 	})
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "save profile failed"})
@@ -75,7 +82,25 @@ func (h *Handler) Analyze(c *gin.Context) {
 		return
 	}
 	profile, _ := h.svc.LoadProfile(c.Request.Context(), userID)
-	result, err := h.svc.Analyze(c.Request.Context(), userID, req.Input, profile)
+	history := make([]HistoryMessage, 0, len(req.History))
+	for _, m := range req.History {
+		role := strings.TrimSpace(m.Role)
+		content := strings.TrimSpace(m.Content)
+		if (role == "user" || role == "assistant") && content != "" {
+			history = append(history, HistoryMessage{Role: role, Content: content})
+		}
+	}
+	if len(history) > 4 {
+		history = history[len(history)-4:]
+	}
+
+	result, err := h.svc.Analyze(
+		c.Request.Context(),
+		userID,
+		req.Input,
+		profile,
+		AnalyzeContext{PlanLocked: req.PlanLocked, History: history},
+	)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "analyze failed"})
 		return
