@@ -25,3 +25,14 @@ Thumbs.db
 # Local audit outputs (generated)
 docs/.audit/
 
+# Local generated analysis / screenshots / previews
+.understand-anything/
+tmp/
+backend/tmp/
+design_preview_*.html
+
+# Local backend build and run outputs
+backend/backend_run.log
+backend/chatflow-server
+backend/chatflow-server-linux
+
