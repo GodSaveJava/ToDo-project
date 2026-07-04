@@ -1,12 +1,13 @@
-import 'dart:ui';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/theme/app_tokens.dart';
-import '../../tasks/task_providers.dart';
 import '../../tasks/models/task.dart';
+import '../../tasks/task_providers.dart';
+import '../../tasks/widgets/task_draft_dialog.dart';
+import '../chat_controller.dart';
 import '../chat_providers.dart';
+import '../coaching_api.dart';
 import '../models/message.dart';
 
 class ChatPage extends ConsumerStatefulWidget {
@@ -25,13 +26,60 @@ class _ChatPageState extends ConsumerState<ChatPage> {
     super.dispose();
   }
 
-  void _send() {
+  Future<void> _send() async {
     final text = _controller.text.trim();
     if (text.isEmpty) return;
-    final chat = ref.read(chatControllerProvider);
-    chat.addUserMessage(text);
     _controller.clear();
-    chat.requestAiReply();
+    await ref.read(chatActionsProvider).addUserMessageAndReply(text);
+  }
+
+  Future<void> _openTaskDraft(List<TaskSuggestion> tasks) async {
+    final selectedDrafts = await showDialog<List<EditableTaskDraft>>(
+      context: context,
+      barrierDismissible: false,
+      barrierColor: Colors.black.withValues(alpha: 0.28),
+      builder: (_) => TaskDraftDialog(
+        initialDrafts: buildTaskDraftsFromSuggestions(tasks),
+      ),
+    );
+    if (!mounted || selectedDrafts == null || selectedDrafts.isEmpty) return;
+
+    final cleaned = selectedDrafts
+        .where((draft) => draft.selected)
+        .map(
+          (draft) => draft.copyWith(
+            title: normalizeTaskDraftTitle(draft.title),
+          ),
+        )
+        .where((draft) => draft.title.isNotEmpty)
+        .toList();
+    if (cleaned.isEmpty) return;
+
+    final taskCtrl = ref.read(taskControllerProvider);
+    for (final draft in cleaned) {
+      taskCtrl.addTask(draft.title, kind: draft.kind);
+    }
+    ref.read(chatControllerProvider).clearTaskSuggestions();
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text('已加入 ${cleaned.length} 条任务')));
+  }
+
+  Future<void> _handleAction(CoachingAction action, ChatController chat) async {
+    switch (action) {
+      case CoachingAction.joinPlan:
+        await _openTaskDraft(chat.taskSuggestions);
+        break;
+      case CoachingAction.makeLighter:
+        await chat.makeSuggestionsLighter();
+        break;
+      case CoachingAction.wrongGoal:
+        chat.correctWrongGoal();
+        break;
+      case CoachingAction.keepTalking:
+        chat.keepTalking();
+        break;
+    }
   }
 
   @override
@@ -54,7 +102,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                 children: [
                   if (messages.isEmpty)
                     const _AiBubble(
-                      text: '好的，我们一步步来。先从一件最小的事开始。',
+                      text: '好，我们一步一步来。先从一件最小的事开始。',
                       time: '--:--',
                     )
                   else
@@ -70,8 +118,15 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                         time: _hm(message.createdAt),
                       );
                     }),
-                  if (chat.taskSuggestions.isNotEmpty)
-                    _TaskConfirmCard(tasks: chat.taskSuggestions),
+                  if (chat.taskSuggestions.isNotEmpty &&
+                      chat.pendingActions.isNotEmpty)
+                    _TaskConfirmCard(
+                      tasks: chat.taskSuggestions,
+                      stage: chat.currentStage,
+                      panelHint: chat.currentPanelHint,
+                      actions: chat.pendingActions,
+                      onAction: (action) => _handleAction(action, chat),
+                    ),
                 ],
               ),
             ),
@@ -115,27 +170,41 @@ class _TopBar extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
       child: Row(
         children: [
-          const _CircleIcon(icon: Icons.menu),
+          const _WabiSquareIcon(icon: Icons.menu),
           const SizedBox(width: 12),
           const Expanded(
             child: Column(
               children: [
-                Text('ChatFlow', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w700)),
-                SizedBox(height: 4),
-                Text('专注 · 减压 · 成就', style: TextStyle(color: AppTokens.inkMuted)),
+                Text(
+                  '自救手册',
+                  style: TextStyle(
+                    fontFamily: 'Noto Serif SC',
+                    fontSize: 22,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 2.0,
+                  ),
+                ),
+                SizedBox(height: 2),
+                Text(
+                  'WABI · SABI',
+                  style: TextStyle(
+                    fontSize: 10,
+                    letterSpacing: 1.5,
+                    color: AppTokens.inkMuted,
+                  ),
+                ),
               ],
             ),
           ),
           Container(
-            width: 52,
-            height: 52,
+            width: 40,
+            height: 40,
             decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.72),
-              shape: BoxShape.circle,
-              border: AppTokens.appBorder(0.34),
-              boxShadow: const [AppTokens.softShadow],
+              color: AppTokens.bg2,
+              borderRadius: BorderRadius.circular(AppTokens.rSmall),
+              border: Border.all(color: AppTokens.ink, width: 1.0),
             ),
-            child: const Icon(Icons.person, color: AppTokens.inkMuted),
+            child: const Icon(Icons.person, color: AppTokens.ink),
           ),
         ],
       ),
@@ -150,66 +219,82 @@ class _HeroCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(24),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-          child: Container(
-            width: double.infinity,
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-            decoration: BoxDecoration(
-              gradient: AppTokens.glassGradient,
-              borderRadius: BorderRadius.circular(24),
-              border: AppTokens.glassBorder(0.18),
-              boxShadow: const [
-                AppTokens.glassShadow,
-                AppTokens.glassInnerGlow,
-              ],
-            ),
-            child: Row(
-              children: [
-                const Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: AppTokens.bg2,
+          borderRadius: BorderRadius.circular(AppTokens.rCard),
+          border: Border.all(color: AppTokens.ink, width: 1.0),
+        ),
+        child: Row(
+          children: [
+            const Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
                     children: [
-                      Row(
-                        children: [
-                          Icon(Icons.favorite, color: AppTokens.accentBlue, size: 16),
-                          SizedBox(width: 6),
-                          Text('今日提醒', style: TextStyle(color: AppTokens.accentBlue, fontSize: 13, fontWeight: FontWeight.w600)),
-                        ],
+                      Icon(
+                        Icons.spa_outlined,
+                        color: AppTokens.inkMuted,
+                        size: 14,
                       ),
-                      SizedBox(height: 6),
+                      SizedBox(width: 6),
                       Text(
-                        '先做一件最小的事',
-                        style: TextStyle(fontSize: 22, height: 1.2, fontWeight: FontWeight.w700),
+                        '专注当下',
+                        style: TextStyle(
+                          color: AppTokens.inkMuted,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: 1.0,
+                        ),
                       ),
-                      SizedBox(height: 4),
-                      Text('小步骤，大改变。', style: TextStyle(fontSize: 14, color: AppTokens.inkMuted)),
                     ],
                   ),
-                ),
-                const SizedBox(width: 10),
-                Container(
-                  width: 64,
-                  height: 64,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(18),
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [
-                        AppTokens.accentBlue.withValues(alpha: 0.15),
-                        AppTokens.accentPink.withValues(alpha: 0.12),
-                      ],
+                  SizedBox(height: 6),
+                  Text(
+                    '先做一件最小的事',
+                    style: TextStyle(
+                      fontFamily: 'Noto Serif SC',
+                      fontSize: 20,
+                      height: 1.25,
+                      fontWeight: FontWeight.w700,
                     ),
-                    border: Border.all(color: Colors.white.withValues(alpha: 0.2), width: 1),
                   ),
-                  child: const Icon(Icons.local_florist_outlined, color: AppTokens.accentBlue, size: 28),
-                ),
-              ],
+                  SizedBox(height: 4),
+                  Text(
+                    '小步开始，就是推进。',
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: AppTokens.inkMuted,
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
+            const SizedBox(width: 10),
+            Container(
+              width: 52,
+              height: 52,
+              decoration: BoxDecoration(
+                color: AppTokens.bg0,
+                borderRadius: BorderRadius.circular(AppTokens.rSmall),
+                border: Border.all(color: AppTokens.ink, width: 1.0),
+              ),
+              child: const Center(
+                child: Text(
+                  '侘',
+                  style: TextStyle(
+                    fontFamily: 'Noto Serif SC',
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
+                    color: AppTokens.ink,
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -226,54 +311,43 @@ class _UserBubble extends StatelessWidget {
   Widget build(BuildContext context) {
     return Align(
       alignment: Alignment.centerRight,
-      child: ClipRRect(
-        borderRadius: const BorderRadius.only(
-          topLeft: Radius.circular(20),
-          topRight: Radius.circular(4),
-          bottomLeft: Radius.circular(20),
-          bottomRight: Radius.circular(20),
-        ),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-          child: Container(
-            margin: const EdgeInsets.only(top: 16, left: 90),
-            padding: const EdgeInsets.fromLTRB(20, 16, 18, 14),
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  AppTokens.accentBlue.withValues(alpha: 0.15),
-                  AppTokens.accentPink.withValues(alpha: 0.12),
-                ],
-              ),
-              borderRadius: const BorderRadius.only(
-                topLeft: Radius.circular(20),
-                topRight: Radius.circular(4),
-                bottomLeft: Radius.circular(20),
-                bottomRight: Radius.circular(20),
-              ),
-              border: Border.all(
-                color: AppTokens.accentBlue.withValues(alpha: 0.25),
-                width: 1.5,
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: AppTokens.accentBlue.withValues(alpha: 0.12),
-                  blurRadius: 12,
-                  offset: const Offset(0, 4),
-                ),
-              ],
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Text(text, style: const TextStyle(fontSize: 16, height: 1.5)),
-                const SizedBox(height: 8),
-                Text(time, style: const TextStyle(color: AppTokens.inkMuted, fontSize: 12)),
-              ],
-            ),
+      child: Container(
+        margin: const EdgeInsets.only(top: 16, left: 90),
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+        decoration: BoxDecoration(
+          color: AppTokens.bg2,
+          borderRadius: const BorderRadius.only(
+            topLeft: Radius.circular(AppTokens.rBubble),
+            topRight: Radius.circular(4),
+            bottomLeft: Radius.circular(AppTokens.rBubble),
+            bottomRight: Radius.circular(AppTokens.rBubble),
           ),
+          border: Border.all(
+            color: AppTokens.ink.withValues(alpha: 0.25),
+            width: 1.0,
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Text(
+              text,
+              style: const TextStyle(
+                fontSize: 15,
+                height: 1.5,
+                fontWeight: FontWeight.w500,
+                color: AppTokens.ink,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              time,
+              style: const TextStyle(
+                color: AppTokens.inkMuted,
+                fontSize: 11,
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -292,68 +366,58 @@ class _AiBubble extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
         const Padding(
-          padding: EdgeInsets.only(right: 12),
-          child: _CircleIcon(icon: Icons.smart_toy, size: 18),
+          padding: EdgeInsets.only(right: 10, bottom: 2),
+          child: _WabiSquareIcon(icon: Icons.spa, size: 16),
         ),
         Expanded(
-          child: ClipRRect(
-            borderRadius: const BorderRadius.only(
-              topLeft: Radius.circular(4),
-              topRight: Radius.circular(20),
-              bottomLeft: Radius.circular(20),
-              bottomRight: Radius.circular(20),
-            ),
-            child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-              child: Container(
-                margin: const EdgeInsets.only(top: 16, right: 44),
-                padding: const EdgeInsets.fromLTRB(20, 16, 18, 14),
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [
-                      Colors.white.withValues(alpha: 0.12),
-                      Colors.white.withValues(alpha: 0.08),
-                    ],
-                  ),
-                  borderRadius: const BorderRadius.only(
-                    topLeft: Radius.circular(4),
-                    topRight: Radius.circular(20),
-                    bottomLeft: Radius.circular(20),
-                    bottomRight: Radius.circular(20),
-                  ),
-                  border: Border.all(color: Colors.white.withValues(alpha: 0.18), width: 1.5),
-                  boxShadow: const [
-                    BoxShadow(
-                      color: Color(0x08000000),
-                      blurRadius: 12,
-                      offset: Offset(0, 2),
-                    ),
-                    BoxShadow(
-                      color: Color(0x04000000),
-                      blurRadius: 24,
-                      offset: Offset(0, 8),
-                    ),
-                    BoxShadow(
-                      color: Color(0x1AFFFFFF),
-                      blurRadius: 0,
-                      offset: Offset(0, 1),
-                    ),
-                  ],
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(text, style: const TextStyle(fontSize: 16, height: 1.6, color: AppTokens.ink)),
-                    const SizedBox(height: 8),
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: Text(time, style: const TextStyle(color: AppTokens.inkMuted, fontSize: 12)),
-                    ),
-                  ],
-                ),
+          child: Container(
+            margin: const EdgeInsets.only(top: 16, right: 44),
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+            decoration: BoxDecoration(
+              color: AppTokens.bg2,
+              borderRadius: const BorderRadius.only(
+                topLeft: Radius.circular(4),
+                topRight: Radius.circular(AppTokens.rBubble),
+                bottomLeft: Radius.circular(AppTokens.rBubble),
+                bottomRight: Radius.circular(AppTokens.rBubble),
               ),
+              border: Border.all(color: AppTokens.ink, width: 1.0),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  '整理 · 缓释',
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w700,
+                    color: AppTokens.inkMuted,
+                    letterSpacing: 1.0,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  text,
+                  style: const TextStyle(
+                    fontFamily: 'Noto Serif SC',
+                    fontSize: 15.5,
+                    height: 1.7,
+                    fontWeight: FontWeight.w600,
+                    color: AppTokens.ink,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: Text(
+                    time,
+                    style: const TextStyle(
+                      color: AppTokens.inkMuted,
+                      fontSize: 11,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ),
@@ -362,89 +426,159 @@ class _AiBubble extends StatelessWidget {
   }
 }
 
-class _TaskConfirmCard extends ConsumerWidget {
-  const _TaskConfirmCard({required this.tasks});
+class _TaskConfirmCard extends StatelessWidget {
+  const _TaskConfirmCard({
+    required this.tasks,
+    required this.stage,
+    required this.panelHint,
+    required this.actions,
+    required this.onAction,
+  });
 
   final List<TaskSuggestion> tasks;
+  final CoachingStage? stage;
+  final String panelHint;
+  final List<CoachingAction> actions;
+  final ValueChanged<CoachingAction> onAction;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final cleaned = tasks.where((it) => it.title.trim().isNotEmpty).take(6).toList();
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(30),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-        child: Container(
-          margin: const EdgeInsets.only(top: 14),
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            gradient: AppTokens.glassGradient,
-            borderRadius: BorderRadius.circular(30),
-            border: AppTokens.glassBorder(0.18),
-            boxShadow: const [
-              AppTokens.glassShadow,
-              AppTokens.glassInnerGlow,
-            ],
+  Widget build(BuildContext context) {
+    final cleaned =
+        tasks.where((it) => it.title.trim().isNotEmpty).take(6).toList();
+    if (cleaned.isEmpty) return const SizedBox.shrink();
+
+    final hasJoinPlan = actions.contains(CoachingAction.joinPlan);
+    final extraActions =
+        actions.where((a) => a != CoachingAction.joinPlan).toList();
+
+    return Container(
+      margin: const EdgeInsets.only(top: 16),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppTokens.bg2,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppTokens.ink, width: 1.0),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            panelHint.trim().isNotEmpty
+                ? panelHint.trim()
+                : _titleForStage(stage),
+            style: const TextStyle(
+              fontFamily: 'Noto Serif SC',
+              fontSize: 15.5,
+              fontWeight: FontWeight.w700,
+              color: AppTokens.ink,
+            ),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Text('要把这些步骤加入你的任务清单吗？', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
-              const SizedBox(height: 10),
-              ...cleaned.map(
-                (task) => Container(
-                  margin: const EdgeInsets.only(bottom: 8),
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: Colors.white.withValues(alpha: 0.12), width: 1),
-                  ),
-                  child: Row(
-                    children: [
-                      _TaskKindBadge(kind: task.kind),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(task.title, style: const TextStyle(fontSize: 15)),
-                      ),
-                    ],
-                  ),
+          const SizedBox(height: 12),
+          ...cleaned.map(
+            (task) => Container(
+              margin: const EdgeInsets.only(bottom: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: AppTokens.bg0,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(
+                  color: AppTokens.ink.withValues(alpha: 0.12),
+                  width: 0.8,
                 ),
               ),
-              const SizedBox(height: 8),
-              Row(
+              child: Row(
                 children: [
+                  _TaskKindBadge(kind: task.kind),
+                  const SizedBox(width: 8),
                   Expanded(
-                    child: _ActionButton(
-                      text: '稍后再说',
-                      primary: false,
-                      onTap: () => ref.read(chatControllerProvider).clearTaskSuggestions(),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: _ActionButton(
-                      text: '加入任务',
-                      primary: true,
-                      onTap: () {
-                        final taskCtrl = ref.read(taskControllerProvider);
-                        for (final task in cleaned) {
-                          taskCtrl.addTask(
-                            task.title,
-                            kind: task.kind,
-                          );
-                        }
-                        ref.read(chatControllerProvider).clearTaskSuggestions();
-                      },
+                    child: Text(
+                      task.title,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: AppTokens.ink,
+                      ),
                     ),
                   ),
                 ],
               ),
-            ],
+            ),
           ),
-        ),
+          if (hasJoinPlan) ...[
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: _ActionButton(
+                    text: '继续聊',
+                    primary: false,
+                    onTap: () => onAction(CoachingAction.keepTalking),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _ActionButton(
+                    text: '加入计划',
+                    primary: true,
+                    onTap: () => onAction(CoachingAction.joinPlan),
+                  ),
+                ),
+              ],
+            ),
+          ],
+          if (extraActions.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: extraActions.map((action) {
+                final label = switch (action) {
+                  CoachingAction.joinPlan => '加入计划',
+                  CoachingAction.makeLighter => '改轻一点',
+                  CoachingAction.wrongGoal => '不是这个意思',
+                  CoachingAction.keepTalking => '继续聊',
+                };
+                return InkWell(
+                  onTap: () => onAction(action),
+                  borderRadius: BorderRadius.circular(6),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      border: Border.all(
+                        color: AppTokens.ink.withValues(alpha: 0.15),
+                        width: 0.8,
+                      ),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      label,
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: AppTokens.inkMuted,
+                      ),
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
+          ],
+        ],
       ),
     );
+  }
+
+  static String _titleForStage(CoachingStage? stage) {
+    return switch (stage) {
+      CoachingStage.refineOnly => '我先帮你理出了几步，我们先继续顺一顺。',
+      CoachingStage.softRefineWithJoinAvailable => '我先帮你收成了几步，你看看这样对不对。',
+      CoachingStage.planReady => '这几步已经比较清楚了，可以整理进计划。',
+      null => '我先帮你理出了几步，我们先继续顺一顺。',
+    };
   }
 }
 
@@ -457,20 +591,21 @@ class _TaskKindBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final (label, color) = switch (kind) {
       TaskKind.mainline => ('主线', const Color(0xFF5B6EAE)),
-      TaskKind.bait => ('诱饵', const Color(0xFF8F63BF)),
+      TaskKind.bait => ('起步', const Color(0xFF8F63BF)),
       TaskKind.recovery => ('恢复', const Color(0xFF3D9B7A)),
     };
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.16),
-        borderRadius: BorderRadius.circular(999),
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(4),
+        border: Border.all(color: AppTokens.ink, width: 0.8),
       ),
       child: Text(
         label,
         style: TextStyle(
-          fontSize: 11,
-          fontWeight: FontWeight.w600,
+          fontSize: 10,
+          fontWeight: FontWeight.w700,
           color: color,
         ),
       ),
@@ -493,22 +628,21 @@ class _ActionButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(999),
-      child: Ink(
-        padding: const EdgeInsets.symmetric(vertical: 13),
+      borderRadius: BorderRadius.circular(8),
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 11),
         decoration: BoxDecoration(
-          gradient: primary ? AppTokens.primaryGradient : null,
-          color: primary ? null : Colors.white.withValues(alpha: 0.75),
-          borderRadius: BorderRadius.circular(999),
-          boxShadow: const [AppTokens.softShadow],
+          color: primary ? AppTokens.ink : Colors.white,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: AppTokens.ink, width: 1.0),
         ),
         child: Center(
           child: Text(
             text,
             style: TextStyle(
               color: primary ? Colors.white : AppTokens.ink,
-              fontSize: 17,
-              fontWeight: FontWeight.w600,
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
             ),
           ),
         ),
@@ -526,73 +660,65 @@ class _Composer extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(28),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-          child: Container(
-            padding: const EdgeInsets.fromLTRB(10, 10, 10, 10),
-            decoration: BoxDecoration(
-              gradient: AppTokens.glassGradient,
-              borderRadius: BorderRadius.circular(28),
-              border: AppTokens.glassBorder(0.18),
-              boxShadow: const [
-                AppTokens.glassShadow,
-                AppTokens.glassInnerGlow,
-              ],
-            ),
-            child: Row(
-              children: [
-                const _CircleIcon(icon: Icons.add, size: 20),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: TextField(
-                    controller: controller,
-                    textInputAction: TextInputAction.send,
-                    onSubmitted: (_) => onSend(),
-                    decoration: const InputDecoration(hintText: '输入消息...'),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+      child: Container(
+        padding: const EdgeInsets.all(6),
+        decoration: BoxDecoration(
+          color: AppTokens.bg2,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: AppTokens.ink, width: 1.0),
+        ),
+        child: Row(
+          children: [
+            const _WabiSquareIcon(icon: Icons.add, size: 20),
+            const SizedBox(width: 10),
+            Expanded(
+              child: TextField(
+                controller: controller,
+                textInputAction: TextInputAction.send,
+                onSubmitted: (_) => onSend(),
+                decoration: const InputDecoration(
+                  hintText: '输入消息...',
+                  hintStyle: TextStyle(
+                    color: AppTokens.inkMuted,
+                    fontSize: 14.5,
                   ),
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  isDense: true,
+                  contentPadding: EdgeInsets.symmetric(vertical: 8),
                 ),
-                const SizedBox(width: 8),
-                InkWell(
-                  onTap: onSend,
-                  borderRadius: BorderRadius.circular(999),
-                  child: Container(
-                    width: 48,
-                    height: 48,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      gradient: LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: [
-                          AppTokens.accentBlue.withValues(alpha: 0.9),
-                          AppTokens.accentPink.withValues(alpha: 0.8),
-                        ],
-                      ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: AppTokens.accentBlue.withValues(alpha: 0.3),
-                          blurRadius: 12,
-                          offset: const Offset(0, 4),
-                        ),
-                      ],
-                    ),
-                    child: const Icon(Icons.mic, color: Colors.white),
-                  ),
+                style: const TextStyle(
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w500,
+                  color: AppTokens.ink,
                 ),
-              ],
+              ),
             ),
-          ),
+            const SizedBox(width: 10),
+            InkWell(
+              onTap: onSend,
+              borderRadius: BorderRadius.circular(8),
+              child: Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: AppTokens.ink,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: const Icon(Icons.mic, color: Colors.white, size: 18),
+              ),
+            ),
+          ],
         ),
       ),
     );
   }
 }
 
-class _CircleIcon extends StatelessWidget {
-  const _CircleIcon({required this.icon, this.size = 22});
+class _WabiSquareIcon extends StatelessWidget {
+  const _WabiSquareIcon({required this.icon, this.size = 20});
 
   final IconData icon;
   final double size;
@@ -600,13 +726,12 @@ class _CircleIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 46,
-      height: 46,
+      width: 40,
+      height: 40,
       decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: Colors.white.withValues(alpha: 0.7),
-        border: AppTokens.appBorder(0.35),
-        boxShadow: const [AppTokens.softShadow],
+        color: AppTokens.bg2,
+        borderRadius: BorderRadius.circular(AppTokens.rSmall),
+        border: Border.all(color: AppTokens.ink, width: 1.0),
       ),
       child: Icon(icon, color: AppTokens.ink, size: size),
     );

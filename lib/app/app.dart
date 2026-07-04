@@ -1,5 +1,3 @@
-import 'dart:ui';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -11,6 +9,7 @@ import '../features/settings/pages/settings_page.dart';
 import '../features/tasks/pages/tasks_page.dart';
 import '../features/voice/voice_screen.dart';
 import 'theme/app_tokens.dart';
+import 'widgets/washi_paper_noise.dart';
 
 class ChatFlowApp extends StatelessWidget {
   const ChatFlowApp({super.key});
@@ -18,8 +17,8 @@ class ChatFlowApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final inputBorder = OutlineInputBorder(
-      borderRadius: BorderRadius.circular(999),
-      borderSide: BorderSide.none,
+      borderRadius: BorderRadius.circular(AppTokens.rSmall),
+      borderSide: const BorderSide(color: AppTokens.ink, width: 1.0),
     );
 
     return MaterialApp(
@@ -30,41 +29,47 @@ class ChatFlowApp extends StatelessWidget {
         brightness: Brightness.light,
         scaffoldBackgroundColor: AppTokens.bg0,
         colorScheme: const ColorScheme.light(
-          primary: AppTokens.accentBlue,
+          primary: AppTokens.ink,
           secondary: AppTokens.accentPink,
-          surface: Colors.white,
+          surface: AppTokens.bg2,
         ),
         textTheme: const TextTheme(
           headlineSmall: TextStyle(
+            fontFamily: 'Noto Serif SC',
             fontWeight: FontWeight.w700,
-            fontSize: 36,
-            height: 1.2,
+            fontSize: 24,
+            height: 1.3,
             color: AppTokens.ink,
           ),
           titleLarge: TextStyle(
+            fontFamily: 'Noto Serif SC',
             fontWeight: FontWeight.w700,
             color: AppTokens.ink,
           ),
           titleMedium: TextStyle(
+            fontFamily: 'Noto Serif SC',
             fontWeight: FontWeight.w600,
             color: AppTokens.ink,
           ),
           bodyMedium: TextStyle(
-            fontSize: 16,
-            height: 1.45,
+            fontSize: 15,
+            height: 1.6, // Relaxed line height for readability
+            letterSpacing: 0.3,
             color: AppTokens.ink,
           ),
           bodySmall: TextStyle(
-            fontSize: 13,
+            fontSize: 12,
             color: AppTokens.inkMuted,
           ),
         ),
         inputDecorationTheme: InputDecorationTheme(
           isDense: true,
           filled: true,
-          fillColor: Colors.white.withValues(alpha: 0.72),
-          contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-          hintStyle: TextStyle(color: AppTokens.inkMuted.withValues(alpha: 0.75)),
+          fillColor: AppTokens.bg2,
+          contentPadding:
+              const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+          hintStyle:
+              TextStyle(color: AppTokens.inkMuted.withValues(alpha: 0.6)),
           border: inputBorder,
           enabledBorder: inputBorder,
           focusedBorder: inputBorder,
@@ -80,21 +85,25 @@ class ChatFlowApp extends StatelessWidget {
         navigationBarTheme: NavigationBarThemeData(
           backgroundColor: Colors.transparent,
           elevation: 0,
-          indicatorColor: AppTokens.accentIndigo.withValues(alpha: 0.45),
-          indicatorShape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+          indicatorColor: AppTokens.ink.withValues(alpha: 0.08),
+          indicatorShape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppTokens.rSmall)),
           labelTextStyle: WidgetStateProperty.resolveWith((states) {
             final selected = states.contains(WidgetState.selected);
             return TextStyle(
-              fontSize: 12,
+              fontSize: 11,
               fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-              color: selected ? AppTokens.accentBlue : AppTokens.inkMuted,
+              color: selected ? AppTokens.ink : AppTokens.inkMuted,
             );
           }),
         ),
         snackBarTheme: SnackBarThemeData(
           behavior: SnackBarBehavior.floating,
-          backgroundColor: Colors.white,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          backgroundColor: AppTokens.bg2,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppTokens.rSmall),
+            side: const BorderSide(color: AppTokens.ink, width: 0.8),
+          ),
         ),
       ),
       home: const _AuthGate(),
@@ -110,7 +119,7 @@ class _AuthGate extends ConsumerWidget {
     final auth = ref.watch(authControllerProvider);
     if (!auth.isInitialized) {
       return const Scaffold(
-        body: Center(child: CircularProgressIndicator(color: AppTokens.accentBlue)),
+        body: Center(child: CircularProgressIndicator(color: AppTokens.ink)),
       );
     }
     if (!auth.isAuthenticated) {
@@ -139,36 +148,37 @@ class _MainShellState extends State<_MainShell> {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: const BoxDecoration(gradient: AppTokens.backgroundGradient),
-      child: Scaffold(
-        backgroundColor: Colors.transparent,
-        body: Stack(
-          children: [
-            IndexedStack(index: _index, children: _pages),
-            const RewardOverlay(),
-          ],
-        ),
-        bottomNavigationBar: SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(32),
-              child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-                child: Container(
-                  decoration: BoxDecoration(
-                    gradient: AppTokens.cardGradient,
-                    borderRadius: BorderRadius.circular(32),
-                    border: AppTokens.appBorder(0.32),
-                    boxShadow: const [AppTokens.cardShadow],
-                  ),
+    return WashiPaperNoise(
+      child: Container(
+        decoration:
+            BoxDecoration(gradient: AppTokens.temporalBackgroundGradient()),
+        child: Scaffold(
+          backgroundColor: Colors.transparent,
+          body: Stack(
+            children: [
+              IndexedStack(index: _index, children: _pages),
+              const RewardOverlay(),
+            ],
+          ),
+          bottomNavigationBar: SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              child: Container(
+                decoration: BoxDecoration(
+                  color: AppTokens.bg2,
+                  borderRadius: BorderRadius.circular(AppTokens.rCard),
+                  border: AppTokens.appBorder(0.9),
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(AppTokens.rCard),
                   child: NavigationBar(
-                    height: 80,
+                    height: 72,
                     selectedIndex: _index,
-                    onDestinationSelected: (index) => setState(() => _index = index),
-                    labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+                    onDestinationSelected: (index) =>
+                        setState(() => _index = index),
+                    labelBehavior:
+                        NavigationDestinationLabelBehavior.alwaysShow,
                     destinations: const [
                       NavigationDestination(
                         icon: Icon(Icons.forum_outlined),

@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/env/env_config.dart';
 import '../../core/storage/storage_providers.dart';
 import '../auth/auth_providers.dart';
 import '../auth/current_user_providers.dart';
@@ -33,13 +34,13 @@ final doneSummaryApiProvider = Provider<DoneSummaryApi>((ref) {
 final taskControllerProvider = ChangeNotifierProvider<TaskController>((ref) {
   final repo = ref.watch(taskRepositoryProvider);
   final rewardNotifier = ref.watch(rewardNotifierProvider.notifier);
-  final doneSummaryApi = ref.watch(doneSummaryApiProvider);
+  final doneSummaryApi =
+      EnvConfig.demoMode ? null : ref.watch(doneSummaryApiProvider);
   final controller = TaskController(
     repository: repo,
     rewardNotifier: rewardNotifier,
     doneSummaryApi: doneSummaryApi,
   );
-  // 每次创建/重建都自动 init（支持用户切换后的新实例）
   Future.microtask(controller.init);
   return controller;
 });

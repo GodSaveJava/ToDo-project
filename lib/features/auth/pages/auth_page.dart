@@ -1,4 +1,4 @@
-﻿import 'dart:async';
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -122,16 +122,20 @@ class _AuthPageState extends ConsumerState<AuthPage> {
                       children: [
                         Text(
                           '欢迎回来 👋',
-                          style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                          style: Theme.of(context)
+                              .textTheme
+                              .headlineSmall
+                              ?.copyWith(
                                 fontWeight: FontWeight.w800,
                               ),
                         ),
                         const SizedBox(height: 6),
                         Text(
                           '用手机号快速登录，继续你的轻量节奏。',
-                          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                                color: Colors.white70,
-                              ),
+                          style:
+                              Theme.of(context).textTheme.bodyMedium?.copyWith(
+                                    color: AppTokens.inkMuted,
+                                  ),
                         ),
                       ],
                     ),
@@ -142,7 +146,8 @@ class _AuthPageState extends ConsumerState<AuthPage> {
                     child: Row(
                       children: [
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 12, vertical: 13),
                           decoration: BoxDecoration(
                             color: AppTokens.bg2,
                             borderRadius: BorderRadius.circular(12),
@@ -189,9 +194,12 @@ class _AuthPageState extends ConsumerState<AuthPage> {
                         SizedBox(
                           height: 48,
                           child: FilledButton.tonal(
-                            onPressed: disabledSend ? null : () => _sendCode(auth),
+                            onPressed:
+                                disabledSend ? null : () => _sendCode(auth),
                             child: Text(
-                              _cooldown > 0 ? '${_cooldown}s' : (auth.isSendingCode ? '发送中' : '获取验证码'),
+                              _cooldown > 0
+                                  ? '${_cooldown}s'
+                                  : (auth.isSendingCode ? '发送中' : '获取验证码'),
                             ),
                           ),
                         ),
@@ -205,15 +213,17 @@ class _AuthPageState extends ConsumerState<AuthPage> {
                       children: [
                         Checkbox(
                           value: _agreed,
-                          onChanged: (value) => setState(() => _agreed = value ?? false),
+                          onChanged: (value) =>
+                              setState(() => _agreed = value ?? false),
                         ),
                         const SizedBox(width: 2),
                         Expanded(
                           child: Text(
                             '我已阅读并同意《服务协议》与《隐私政策》',
-                            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                  color: Colors.white70,
-                                ),
+                            style:
+                                Theme.of(context).textTheme.bodySmall?.copyWith(
+                                      color: AppTokens.inkMuted,
+                                    ),
                           ),
                         ),
                       ],
@@ -224,7 +234,8 @@ class _AuthPageState extends ConsumerState<AuthPage> {
                       padding: const EdgeInsets.only(top: 4, left: 4),
                       child: Text(
                         auth.errorMessage,
-                        style: const TextStyle(color: AppTokens.accentPink, fontSize: 12),
+                        style: const TextStyle(
+                            color: AppTokens.accentPink, fontSize: 12),
                       ),
                     ),
                   const SizedBox(height: 14),
@@ -269,7 +280,7 @@ class _SectionCard extends StatelessWidget {
           Text(
             title,
             style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                  color: Colors.white70,
+                  color: AppTokens.inkMuted,
                 ),
           ),
           const SizedBox(height: 8),
@@ -323,14 +334,15 @@ class _Hint extends StatelessWidget {
         children: [
           const Padding(
             padding: EdgeInsets.only(top: 2),
-            child: Icon(Icons.check_circle_outline, size: 14, color: Colors.white54),
+            child: Icon(Icons.check_circle_outline,
+                size: 14, color: AppTokens.inkMuted),
           ),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
               text,
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: Colors.white54,
+                    color: AppTokens.inkMuted,
                   ),
             ),
           ),
