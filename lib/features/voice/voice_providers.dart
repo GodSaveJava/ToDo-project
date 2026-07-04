@@ -11,8 +11,9 @@ final voiceServiceProvider = ChangeNotifierProvider<VoiceServiceBase>((ref) {
   final settings = ref.read(settingsControllerProvider);
   final auth = ref.read(authControllerProvider);
 
-  final String mode = EnvConfig.asrMode;
-  final VoiceServiceBase service = mode == 'system'
+  final bool useSystemVoice =
+      EnvConfig.demoMode || EnvConfig.asrMode == 'system';
+  final VoiceServiceBase service = useSystemVoice
       ? SystemVoiceService(
           preferredLocale: settings.settings.voiceLocale,
           onFinalText: (_) {},
@@ -23,7 +24,6 @@ final voiceServiceProvider = ChangeNotifierProvider<VoiceServiceBase>((ref) {
           onFinalText: (_) {},
         );
 
-  // 设置变化时同步语音 locale（不重建 service，避免打断正在说话）
   ref.listen(settingsControllerProvider, (prev, next) {
     if (prev?.settings.voiceLocale != next.settings.voiceLocale) {
       if (service is SystemVoiceService) {

@@ -8,6 +8,7 @@ class EnvConfig {
   static const _kBaseUrl = 'LLM_BASE_URL';
   static const _kUseProxy = 'LLM_USE_PROXY';
   static const _kLlmMode = 'LLM_MODE';
+  static const _kDemoMode = 'DEMO_MODE';
 
   static const _kAuthBaseUrl = 'AUTH_BASE_URL';
   static const _kAsrMode = 'ASR_MODE';
@@ -23,8 +24,12 @@ class EnvConfig {
     // 仅当 dart-define 有值时才覆盖 .env
     const keyFromDefine = String.fromEnvironment(_kApiKey, defaultValue: '');
     const urlFromDefine = String.fromEnvironment(_kBaseUrl, defaultValue: '');
-    const proxyFromDefine = String.fromEnvironment(_kUseProxy, defaultValue: '');
-    const llmModeFromDefine = String.fromEnvironment(_kLlmMode, defaultValue: '');
+    const proxyFromDefine =
+        String.fromEnvironment(_kUseProxy, defaultValue: '');
+    const llmModeFromDefine =
+        String.fromEnvironment(_kLlmMode, defaultValue: '');
+    const demoModeFromDefine =
+        String.fromEnvironment(_kDemoMode, defaultValue: '');
     const authBaseUrlFromDefine =
         String.fromEnvironment(_kAuthBaseUrl, defaultValue: '');
 
@@ -32,6 +37,9 @@ class EnvConfig {
     if (urlFromDefine.isNotEmpty) dotenv.env[_kBaseUrl] = urlFromDefine;
     if (proxyFromDefine.isNotEmpty) dotenv.env[_kUseProxy] = proxyFromDefine;
     if (llmModeFromDefine.isNotEmpty) dotenv.env[_kLlmMode] = llmModeFromDefine;
+    if (demoModeFromDefine.isNotEmpty) {
+      dotenv.env[_kDemoMode] = demoModeFromDefine;
+    }
     if (authBaseUrlFromDefine.isNotEmpty) {
       dotenv.env[_kAuthBaseUrl] = authBaseUrlFromDefine;
     }
@@ -70,6 +78,12 @@ class EnvConfig {
     return raw == 'true' || raw == '1' || raw == 'yes';
   }
 
+  /// Demo 模式：手机可独立运行，不依赖电脑后端服务。
+  static bool get demoMode {
+    final raw = (dotenv.maybeGet(_kDemoMode) ?? '').trim().toLowerCase();
+    return raw == 'true' || raw == '1' || raw == 'yes';
+  }
+
   /// Auth 后端地址（短信登录）
   static String get authBaseUrl {
     return (dotenv.maybeGet(_kAuthBaseUrl) ?? '').trim();
@@ -94,7 +108,8 @@ class EnvConfig {
   static void assertProductionSafe() {
     if (!kReleaseMode) return;
 
-    const llmModeFromDefine = String.fromEnvironment(_kLlmMode, defaultValue: '');
+    const llmModeFromDefine =
+        String.fromEnvironment(_kLlmMode, defaultValue: '');
     final mode = llmModeFromDefine.trim().isNotEmpty
         ? llmModeFromDefine.trim().toLowerCase()
         : (dotenv.maybeGet(_kLlmMode) ?? '').trim().toLowerCase();

@@ -10,12 +10,15 @@ import 'models/auth_verify_result.dart';
 class AuthController extends ChangeNotifier {
   AuthController({
     required AuthApi api,
-    required AuthSecureStorage secureStorage,
+    required AuthSessionStore secureStorage,
+    bool demoMode = false,
   })  : _api = api,
-        _secureStorage = secureStorage;
+        _secureStorage = secureStorage,
+        _demoMode = demoMode;
 
   final AuthApi _api;
-  final AuthSecureStorage _secureStorage;
+  final AuthSessionStore _secureStorage;
+  final bool _demoMode;
 
   AuthSession? _session;
   bool _isInitialized = false;
@@ -35,9 +38,23 @@ class AuthController extends ChangeNotifier {
   bool get isRefreshing => _isRefreshing;
   String get errorMessage => _errorMessage;
 
+  AuthSession _buildDemoSession({String? phone}) {
+    return AuthSession(
+      accessToken: 'demo-access-token',
+      refreshToken: 'demo-refresh-token',
+      userId: 'demo-user',
+      phone: phone?.trim().isNotEmpty == true ? phone!.trim() : '13800000000',
+      expiresAt: null,
+    );
+  }
+
   Future<void> init() async {
     if (_isInitialized) return;
     _session = await _secureStorage.loadSession();
+    if (_session == null && _demoMode) {
+      _session = _buildDemoSession();
+      await _secureStorage.saveSession(_session!);
+    }
     _isInitialized = true;
     notifyListeners();
   }
@@ -49,6 +66,12 @@ class AuthController extends ChangeNotifier {
     Duration minTtl = const Duration(seconds: 30),
   }) async {
     final current = _session;
+    if (_demoMode) {
+      if (current != null) return current.accessToken;
+      _session = _buildDemoSession();
+      await _secureStorage.saveSession(_session!);
+      return _session!.accessToken;
+    }
     if (current == null) return null;
 
     final exp = current.expiresAt;
@@ -68,6 +91,12 @@ class AuthController extends ChangeNotifier {
 
   /// 遇到 401 时可调用：强制 refresh 一次；失败则清本地会话。
   Future<String?> refreshAccessToken() async {
+    if (_demoMode) {
+      final current = _session ?? _buildDemoSession();
+      _session = current;
+      await _secureStorage.saveSession(current);
+      return current.accessToken;
+    }
     final refreshed = await _refreshSession(force: true);
     return refreshed?.accessToken;
   }
@@ -78,6 +107,13 @@ class AuthController extends ChangeNotifier {
     notifyListeners();
 
     try {
+      if (_demoMode) {
+        return const AuthSendCodeResult(
+          success: true,
+          message: '验证码已发送（Demo）',
+          retryAfterSeconds: 0,
+        );
+      }
       final res = await _api.sendSmsCode(phone: phone);
       return AuthSendCodeResult(
         success: res.success,
@@ -107,6 +143,18 @@ class AuthController extends ChangeNotifier {
     notifyListeners();
 
     try {
+      if (_demoMode) {
+        final session = _buildDemoSession(phone: phone);
+        _session = session;
+        await _secureStorage.saveSession(session);
+        _isVerifying = false;
+        notifyListeners();
+        return AuthVerifyResult(
+          success: true,
+          message: '登录成功（Demo）',
+          session: session,
+        );
+      }
       final res = await _api.verifySmsCode(phone: phone, code: code);
       final session = AuthSession(
         accessToken: res.accessToken,
@@ -146,7 +194,7 @@ class AuthController extends ChangeNotifier {
     notifyListeners();
 
     final current = _session;
-    if (current != null) {
+    if (!_demoMode && current != null) {
       try {
         await _api.logout(
           accessToken: current.accessToken,
@@ -179,6 +227,13 @@ class AuthController extends ChangeNotifier {
   }
 
   Future<AuthSession?> _refreshSession({bool force = false}) async {
+    if (_demoMode) {
+      final demo = _session ?? _buildDemoSession();
+      _session = demo;
+      await _secureStorage.saveSession(demo);
+      return demo;
+    }
+
     final current = _session;
     if (current == null) return null;
 
@@ -238,4 +293,3 @@ class AuthController extends ChangeNotifier {
     return null;
   }
 }
-

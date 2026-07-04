@@ -2,7 +2,13 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'models/auth_session.dart';
 
-class AuthSecureStorage {
+abstract class AuthSessionStore {
+  Future<AuthSession?> loadSession();
+  Future<void> saveSession(AuthSession session);
+  Future<void> clearSession();
+}
+
+class AuthSecureStorage implements AuthSessionStore {
   AuthSecureStorage({FlutterSecureStorage? storage})
       : _storage = storage ??
             const FlutterSecureStorage(
@@ -17,6 +23,7 @@ class AuthSecureStorage {
   static const _kPhone = 'auth_phone';
   static const _kExpiresAt = 'auth_expires_at';
 
+  @override
   Future<AuthSession?> loadSession() async {
     final access = await _storage.read(key: _kAccessToken);
     final refresh = await _storage.read(key: _kRefreshToken);
@@ -38,6 +45,7 @@ class AuthSecureStorage {
     );
   }
 
+  @override
   Future<void> saveSession(AuthSession session) async {
     await _storage.write(key: _kAccessToken, value: session.accessToken);
     await _storage.write(key: _kRefreshToken, value: session.refreshToken);
@@ -49,6 +57,7 @@ class AuthSecureStorage {
     );
   }
 
+  @override
   Future<void> clearSession() async {
     await _storage.delete(key: _kAccessToken);
     await _storage.delete(key: _kRefreshToken);
@@ -57,4 +66,3 @@ class AuthSecureStorage {
     await _storage.delete(key: _kExpiresAt);
   }
 }
-

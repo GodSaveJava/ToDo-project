@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/env/env_config.dart';
 import '../../core/network/http_client.dart';
 import '../../core/network/network_config.dart';
 import '../../core/storage/storage_providers.dart';
@@ -32,7 +33,8 @@ final coachingProfileApiProvider = Provider<CoachingProfileApi>((ref) {
 final settingsControllerProvider =
     ChangeNotifierProvider<SettingsController>((ref) {
   final repo = ref.watch(settingsRepositoryProvider);
-  final coachingApi = ref.watch(coachingProfileApiProvider);
+  final coachingApi =
+      EnvConfig.demoMode ? null : ref.watch(coachingProfileApiProvider);
   final controller = SettingsController(
     repository: repo,
     coachingProfileApi: coachingApi,

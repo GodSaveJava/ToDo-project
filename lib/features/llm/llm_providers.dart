@@ -26,7 +26,7 @@ final aiServiceProvider = Provider<AiService>((ref) {
   final config = ref.watch(networkConfigProvider);
   final client = ref.watch(httpClientProvider);
 
-  final mode = EnvConfig.llmMode;
+  final mode = EnvConfig.demoMode ? 'fake' : EnvConfig.llmMode;
 
   if (mode == 'fake') {
     final settings = ref.read(settingsControllerProvider);
