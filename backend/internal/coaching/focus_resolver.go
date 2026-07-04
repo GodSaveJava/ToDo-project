@@ -8,7 +8,8 @@ type taskDomainRule struct {
 }
 
 var allTaskDomainRules = []taskDomainRule{
-	{name: "report", keywords: []string{"报告", "文档", "文章", "论文", "作业", "总结", "方案"}},
+	{name: "homework", keywords: []string{"作业", "考试", "刷题", "做题", "写作业"}},
+	{name: "report", keywords: []string{"报告", "文档", "文章", "论文", "总结", "方案"}},
 	{name: "ppt", keywords: []string{"ppt", "slides", "汇报", "演示"}},
 	{name: "email", keywords: []string{"message", "email", "邮件", "邮箱", "回复"}},
 	{name: "contact", keywords: []string{"消息", "联系", "问清楚", "确认要求"}},

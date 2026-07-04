@@ -39,7 +39,7 @@ func sanitizeSuggestions(items []llmSuggestion, input string) []TaskSuggestion {
 				recoveries = append(recoveries, TaskSuggestion{Title: title, Kind: kind})
 			}
 		case "bait":
-			if len(baits) < 2 && isStarterLikeBait(title) {
+			if len(baits) < 2 && isLLMBaitAcceptable(title) {
 				baits = append(baits, TaskSuggestion{Title: title, Kind: kind})
 				continue
 			}
@@ -65,15 +65,14 @@ func sanitizeSuggestions(items []llmSuggestion, input string) []TaskSuggestion {
 	}
 
 	ctx := resolveSuggestionContext(input, mainlines[0].Title)
-	mainlines = mergeMainlineSuggestions(
-		mainlines,
-		deriveSupportMainlines(input, ctx.Domain),
-	)
+	baits = filterRedundantBaitSuggestions(mainlines, baits)
 
-	baits = filterRedundantBaitSuggestions(
-		mainlines,
-		mergeBaitSuggestions(baits, deriveBaitSuggestions(input, ctx.Domain)),
-	)
+	if shouldDeriveSupportMainlines(mainlines) {
+		mainlines = mergeMainlineSuggestions(
+			mainlines,
+			deriveSupportMainlines(input, ctx.Domain),
+		)
+	}
 
 	results := make([]TaskSuggestion, 0, 6)
 	results = append(results, mainlines[0])
@@ -97,34 +96,6 @@ func sanitizeSuggestions(items []llmSuggestion, input string) []TaskSuggestion {
 	}
 	if len(recoveries) > 0 && len(results) < 6 {
 		results = append(results, recoveries[0])
-	}
-	return results
-}
-
-func mergeBaitSuggestions(existing []TaskSuggestion, derived []TaskSuggestion) []TaskSuggestion {
-	results := make([]TaskSuggestion, 0, 2)
-	seen := map[string]struct{}{}
-
-	appendList := func(items []TaskSuggestion) {
-		for _, item := range items {
-			key := strings.ToLower(strings.Join(strings.Fields(item.Title), ""))
-			if key == "" {
-				continue
-			}
-			if _, ok := seen[key]; ok {
-				continue
-			}
-			seen[key] = struct{}{}
-			results = append(results, item)
-			if len(results) >= 2 {
-				return
-			}
-		}
-	}
-
-	appendList(existing)
-	if len(results) < 2 {
-		appendList(derived)
 	}
 	return results
 }
@@ -305,6 +276,8 @@ func derivePrimaryMainline(input string, fallback string) string {
 	}
 	domain := resolvePrimaryDomain(input, fallback)
 	switch domain {
+	case "homework":
+		return "确定先做哪一门作业"
 	case "report":
 		return "确定这份内容最想回答的核心问题"
 	case "ppt":
@@ -331,6 +304,8 @@ func deriveSupportMainlines(input string, domain string) []TaskSuggestion {
 	titles := make([]string, 0, 2)
 	if hasPerfectionismResistance(input) {
 		switch domain {
+		case "homework":
+			titles = append(titles, "先打开作业只看第一题")
 		case "report":
 			titles = append(titles, "先写1句不求完整的大意")
 		case "ppt":
@@ -344,8 +319,12 @@ func deriveSupportMainlines(input string, domain string) []TaskSuggestion {
 		}
 	}
 	switch domain {
+	case "homework":
+		titles = append(titles, "先挑一门最想动的作业")
 	case "report":
-		titles = append(titles, "列出2个你已经知道的要点")
+		if !isHomeworkLikeContext(input, "") {
+			titles = append(titles, "列出2个你已经知道的要点")
+		}
 	case "ppt":
 		titles = append(titles, "写下这次汇报最想让人记住的1句话")
 	case "email":
@@ -432,13 +411,8 @@ func classifySuggestions(steps []string, input string) []TaskSuggestion {
 	}
 	results := []TaskSuggestion{{Title: mainline, Kind: "mainline"}}
 	ctx := resolveSuggestionContext(input, mainline)
-	baits := filterRedundantBaitSuggestions(results, deriveBaitSuggestions(input, ctx.Domain))
-	if len(baits) > 0 {
-		results = append(results, baits[0])
-	}
-	results = mergeMainlineSuggestions(results, deriveSupportMainlines(input, ctx.Domain))
-	if len(baits) > 1 {
-		results = append(results, baits[1:]...)
+	if shouldDeriveSupportMainlines(results) {
+		results = mergeMainlineSuggestions(results, deriveSupportMainlines(input, ctx.Domain))
 	}
 	if len(results) > 6 {
 		results = results[:6]
@@ -481,34 +455,32 @@ func isUsefulSuggestion(title string, kind string) bool {
 	return true
 }
 
-func isStarterLikeBait(title string) bool {
-	lower := strings.ToLower(title)
-	if !isValidBaitTitle(lower) {
+func isLLMBaitAcceptable(title string) bool {
+	if !isValidBaitTitle(title) || isOversizedOutcomeTitle(title) {
 		return false
 	}
-	return containsAny(lower, []string{"打开", "新建", "写标题", "写个标题", "列出", "列", "找出", "找到", "先看", "先写", "先把", "先列", "先整理", "先确认", "先清", "先丢", "pick one", "open", "outline", "draft"})
+	return isUsefulSuggestion(title, "bait")
 }
 
-func deriveBaitSuggestions(input string, domain string) []TaskSuggestion {
-	if hasMixedTaskDomainsWithoutPriority(input) || !hasComplexProjectSignal(input, domain) {
-		return nil
+func shouldDeriveSupportMainlines(items []TaskSuggestion) bool {
+	return countMainlineSuggestions(items) < 2
+}
+
+func countMainlineSuggestions(items []TaskSuggestion) int {
+	count := 0
+	for _, item := range items {
+		if item.Kind == "mainline" {
+			count++
+		}
 	}
-	switch domain {
-	case "report":
-		return []TaskSuggestion{{Title: "打开文档写标题", Kind: "bait"}}
-	case "ppt":
-		return []TaskSuggestion{{Title: "打开PPT写首页标题", Kind: "bait"}}
-	case "email":
-		return []TaskSuggestion{{Title: "打开草稿写主题", Kind: "bait"}}
-	case "contact":
-		return []TaskSuggestion{{Title: "打开对话框写第一句", Kind: "bait"}}
-	case "organize":
-		return []TaskSuggestion{{Title: "先清出一个小区域", Kind: "bait"}}
-	case "resume":
-		return []TaskSuggestion{{Title: "打开文件改标题", Kind: "bait"}}
-	default:
-		return nil
-	}
+	return count
+}
+
+func isHomeworkLikeContext(input, hint string) bool {
+	lower := strings.ToLower(strings.TrimSpace(input + " " + hint))
+	hasHomework := containsAny(lower, []string{"作业", "考试", "刷题", "做题", "写作业", "数学", "英语", "语文", "物理", "化学"})
+	hasWritingProject := containsAny(lower, []string{"报告", "文档", "论文", "文章", "总结", "方案", "汇报"})
+	return hasHomework && !hasWritingProject
 }
 
 func hasComplexProjectSignal(input string, mainline string) bool {

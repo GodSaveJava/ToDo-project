@@ -5,7 +5,6 @@ import 'models/task.dart';
 class TaskExtractionEngine {
   const TaskExtractionEngine();
 
-  // Allow richer plans than fixed "3 steps", while still keeping UI manageable.
   static const int _maxSuggestions = 8;
 
   static const String _wStep = '\u6b65';
@@ -31,6 +30,11 @@ class TaskExtractionEngine {
         messages.where((ChatMessage m) => m.role == ChatRole.ai).toList();
     if (aiMessages.isEmpty) return const <String>[];
     return _extractFromText(aiMessages.last.text);
+  }
+
+  List<TaskSuggestion> suggestTasksFromText(String text) {
+    final List<String> titles = _extractFromText(text);
+    return _rankSuggestions(titles);
   }
 
   List<String> _extractFromText(String text) {
@@ -59,7 +63,9 @@ class TaskExtractionEngine {
     );
     for (final Match match in stepCn.allMatches(normalizedText)) {
       addCandidate(match.group(1));
-      if (ordered.length >= _maxSuggestions) return ordered.take(_maxSuggestions).toList();
+      if (ordered.length >= _maxSuggestions) {
+        return ordered.take(_maxSuggestions).toList();
+      }
     }
 
     // 2) English step blocks: Step 1 ... Step 2 ...
@@ -70,7 +76,9 @@ class TaskExtractionEngine {
     );
     for (final Match match in stepEn.allMatches(normalizedText)) {
       addCandidate(match.group(1));
-      if (ordered.length >= _maxSuggestions) return ordered.take(_maxSuggestions).toList();
+      if (ordered.length >= _maxSuggestions) {
+        return ordered.take(_maxSuggestions).toList();
+      }
     }
 
     final List<String> lines = normalizedText
@@ -81,16 +89,21 @@ class TaskExtractionEngine {
 
     // 3) Numbered / bullet lines.
     for (final String line in lines) {
-      final Match? numbered = RegExp(r'^\d+\s*[\.、\)\]）]\s*(.+)$').firstMatch(line);
+      final Match? numbered =
+          RegExp(r'^\d+\s*[\.、\)\]）]\s*(.+)$').firstMatch(line);
       if (numbered != null) addCandidate(numbered.group(1));
 
-      final Match? cnNumbered = RegExp(r'^[一二三四五六七八九十]+\s*[、.．]\s*(.+)$').firstMatch(line);
+      final Match? cnNumbered =
+          RegExp(r'^[一二三四五六七八九十]+\s*[、.．]\s*(.+)$').firstMatch(line);
       if (cnNumbered != null) addCandidate(cnNumbered.group(1));
 
-      final Match? bullet = RegExp(r'^[\*\-\u2022\u2023\u25e6\u2043]+\s*(.+)$').firstMatch(line);
+      final Match? bullet =
+          RegExp(r'^[\*\-\u2022\u2023\u25e6\u2043]+\s*(.+)$').firstMatch(line);
       if (bullet != null) addCandidate(bullet.group(1));
 
-      if (ordered.length >= _maxSuggestions) return ordered.take(_maxSuggestions).toList();
+      if (ordered.length >= _maxSuggestions) {
+        return ordered.take(_maxSuggestions).toList();
+      }
     }
 
     // 4) Header-only line + next content line.
@@ -101,7 +114,9 @@ class TaskExtractionEngine {
       if (!headerOnly.hasMatch(lines[i])) continue;
       final String? next = _nextNonEmpty(lines, start: i + 1);
       addCandidate(next);
-      if (ordered.length >= _maxSuggestions) return ordered.take(_maxSuggestions).toList();
+      if (ordered.length >= _maxSuggestions) {
+        return ordered.take(_maxSuggestions).toList();
+      }
     }
 
     // 5) Fallback by clauses for one-paragraph AI replies.
@@ -209,31 +224,38 @@ class TaskExtractionEngine {
     return value;
   }
 
-  List<TaskSuggestion> suggestTasksFromMessages(List<ChatMessage> messages) {
-    final List<String> titles = extractFromLatestAiReply(messages);
-    return _rankSuggestions(titles);
-  }
+  List<TaskSuggestion> suggestTasksFromMessages(List<ChatMessage> messages) =>
+      _rankSuggestions(extractFromLatestAiReply(messages));
 
   List<TaskSuggestion> _rankSuggestions(List<String> titles) {
     if (titles.isEmpty) return const <TaskSuggestion>[];
 
     final List<TaskSuggestion> results = <TaskSuggestion>[];
-    results.add(TaskSuggestion(title: titles.first, kind: TaskKind.mainline));
+    var mainlineAssigned = false;
+    var baitCount = 0;
 
-    final List<String> rest = titles.skip(1).toList();
-    int baitCount = 0;
-    for (final String title in rest) {
+    for (final String title in titles) {
       final normalized = title.toLowerCase();
       if (_isRecovery(normalized)) {
         results.add(TaskSuggestion(title: title, kind: TaskKind.recovery));
         continue;
       }
-      if (baitCount < 2) {
+      if (!mainlineAssigned) {
+        results.add(TaskSuggestion(title: title, kind: TaskKind.mainline));
+        mainlineAssigned = true;
+        continue;
+      }
+      if (_isBaitCandidate(title) && baitCount < _maxBaitCount(titles.length)) {
         results.add(TaskSuggestion(title: title, kind: TaskKind.bait));
         baitCount++;
-      } else {
-        results.add(TaskSuggestion(title: title, kind: TaskKind.mainline));
+        continue;
       }
+      results.add(TaskSuggestion(title: title, kind: TaskKind.mainline));
+    }
+
+    if (!mainlineAssigned && results.isNotEmpty) {
+      final TaskSuggestion first = results.first;
+      results[0] = TaskSuggestion(title: first.title, kind: TaskKind.mainline);
     }
     return results.take(_maxSuggestions).toList();
   }
@@ -249,5 +271,69 @@ class TaskExtractionEngine {
       'walk',
     ];
     return recoveryKeywords.any(text.contains);
+  }
+
+  bool _isBaitCandidate(String text) {
+    final String normalized = text.toLowerCase();
+    if (_isRecovery(normalized)) return false;
+
+    const hardMainlineKeywords = <String>[
+      '完成',
+      '做完',
+      '提交',
+      '全部',
+      '整个',
+      '所有',
+      '整理完',
+      '写完',
+      '最终',
+    ];
+    if (hardMainlineKeywords.any(normalized.contains)) return false;
+
+    const microActionKeywords = <String>[
+      '打开',
+      '新建',
+      '写标题',
+      '写个标题',
+      '列出',
+      '列 3',
+      '列3',
+      '挑一个',
+      '选一个',
+      '找一',
+      '找出',
+      '找到',
+      '准备',
+      '命名',
+      '设个',
+      '设一',
+      '定个',
+      '只做',
+      '先写',
+      '先把',
+      '先列',
+      '先整理',
+      '先收',
+      '先看',
+      '先确认',
+      'rename',
+      'open',
+      'draft',
+      'outline',
+      'pick one',
+      'set a timer',
+    ];
+    if (microActionKeywords.any(normalized.contains)) return true;
+
+    final bool hasLightStarter = normalized.startsWith('先') ||
+        normalized.startsWith('只') ||
+        normalized.startsWith('花') ||
+        normalized.startsWith('用');
+    return hasLightStarter && text.length <= 18;
+  }
+
+  int _maxBaitCount(int titleCount) {
+    if (titleCount >= 5) return 2;
+    return 1;
   }
 }

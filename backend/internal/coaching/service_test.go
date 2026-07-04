@@ -249,26 +249,47 @@ func TestSanitizeSuggestionsPrefersMainlineAndFiltersBadBait(t *testing.T) {
 	}
 }
 
-func TestSanitizeSuggestionsDerivesBaitForComplexProject(t *testing.T) {
+func TestSanitizeSuggestionsKeepsLLMContextualBait(t *testing.T) {
 	got := sanitizeSuggestions([]llmSuggestion{
 		{Title: "确定报告要回答的问题", Kind: "mainline"},
-		{Title: "列出三个核心要点", Kind: "mainline"},
+		{Title: "先给报告起一个临时标题", Kind: "bait"},
 	}, "我要写周五交的报告，但现在不知道从哪里开始")
-	if len(got) < 3 {
-		t.Fatalf("expected derived bait suggestion, got %#v", got)
+	if len(got) < 2 {
+		t.Fatalf("expected LLM bait to survive sanitization, got %#v", got)
 	}
 	if got[1].Kind != "bait" {
-		t.Fatalf("expected second suggestion to be derived bait, got %s", got[1].Kind)
+		t.Fatalf("expected contextual LLM bait, got %#v", got[1])
 	}
 }
 
-func TestDeriveBaitSuggestionsSkipsGenericFallbackForUnknownProject(t *testing.T) {
-	got := deriveBaitSuggestions(
-		"i need to make progress on a messy thing and do not know where to start yet",
-		"figure out what to tackle first",
-	)
-	if len(got) != 0 {
-		t.Fatalf("expected no derived bait for unknown domain, got %#v", got)
+func TestSanitizeSuggestionsKeepsHomeworkBaitWithoutStarterKeywords(t *testing.T) {
+	got := sanitizeSuggestions([]llmSuggestion{
+		{Title: "先做数学作业", Kind: "mainline"},
+		{Title: "先看数学作业第一题", Kind: "bait"},
+	}, "明天作业好多，我好累")
+	foundBait := false
+	for _, item := range got {
+		if item.Kind == "bait" && containsAny(item.Title, []string{"第一题", "数学"}) {
+			foundBait = true
+		}
+		if item.Title == "打开文档写标题" {
+			t.Fatalf("expected no rule-derived report bait, got %#v", got)
+		}
+	}
+	if !foundBait {
+		t.Fatalf("expected homework contextual bait to remain, got %#v", got)
+	}
+}
+
+func TestSanitizeSuggestionsSkipsGenericReportTemplatesForHomework(t *testing.T) {
+	got := sanitizeSuggestions([]llmSuggestion{
+		{Title: "先做数学作业", Kind: "mainline"},
+		{Title: "把书桌收拾一下", Kind: "mainline"},
+	}, "明天作业好多，我好累")
+	for _, item := range got {
+		if item.Title == "打开文档写标题" || item.Title == "列出2个你已经知道的要点" {
+			t.Fatalf("expected homework context to skip report templates, got %#v", got)
+		}
 	}
 }
 
@@ -323,8 +344,8 @@ func TestAnalyzeAvoidsEchoingReportInputAsSuggestion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(result.Suggestions) < 3 {
-		t.Fatalf("expected at least 3 suggestions, got %#v", result.Suggestions)
+	if len(result.Suggestions) < 2 {
+		t.Fatalf("expected at least 2 suggestions, got %#v", result.Suggestions)
 	}
 	first := result.Suggestions[0]
 	if first.Kind != "mainline" {
@@ -335,9 +356,6 @@ func TestAnalyzeAvoidsEchoingReportInputAsSuggestion(t *testing.T) {
 	}
 	if !containsAny(first.Title, []string{"核心问题", "先推进哪一部分"}) {
 		t.Fatalf("expected first suggestion to be a concrete starting mainline, got %#v", first)
-	}
-	if !containsAny(result.Suggestions[1].Title, []string{"打开文档", "写标题"}) {
-		t.Fatalf("expected second suggestion to stay as a report starter bait, got %#v", result.Suggestions[1])
 	}
 	foundSupport := false
 	for _, item := range result.Suggestions {
@@ -376,33 +394,34 @@ func TestAnalyzeComplaintThenRealBlockerPrefersLaterCommunicationFocus(t *testin
 	}
 }
 
-func TestSanitizeSuggestionsLocksDerivedSupportAndBaitToFocusedDomain(t *testing.T) {
+func TestSanitizeSuggestionsLocksDerivedSupportToFocusedDomain(t *testing.T) {
 	result := sanitizeSuggestions([]llmSuggestion{
 		{Title: "联系老师问清楚报告要求", Kind: "mainline"},
+		{Title: "先写一句最想问老师的话", Kind: "bait"},
 	}, "我一直在说这份报告很烦，但其实更卡在要不要先联系老师问清楚要求")
 
-	if len(result) < 3 {
-		t.Fatalf("expected focused mainline plus derived contact suggestions, got %#v", result)
+	if len(result) < 2 {
+		t.Fatalf("expected focused suggestions, got %#v", result)
 	}
 	if !containsAny(result[0].Title, []string{"问清楚", "联系", "确认"}) {
 		t.Fatalf("expected first suggestion to stay on communication focus, got %#v", result[0])
 	}
 
-	foundContactStarter := false
+	foundLLMBait := false
 	foundContactSupport := false
 	for _, item := range result[1:] {
 		if item.Title == "打开文档写标题" || item.Title == "列出2个你已经知道的要点" {
 			t.Fatalf("expected focused communication suggestions not to fall back to report-derived support, got %#v", result)
 		}
-		if containsAny(item.Title, []string{"对话框", "第一句"}) {
-			foundContactStarter = true
+		if item.Kind == "bait" && containsAny(item.Title, []string{"想问", "老师", "一句"}) {
+			foundLLMBait = true
 		}
 		if containsAny(item.Title, []string{"最想问的", "问题"}) {
 			foundContactSupport = true
 		}
 	}
-	if !foundContactStarter {
-		t.Fatalf("expected derived contact starter suggestion, got %#v", result)
+	if !foundLLMBait {
+		t.Fatalf("expected LLM contact bait to remain, got %#v", result)
 	}
 	if !foundContactSupport {
 		t.Fatalf("expected derived contact support suggestion, got %#v", result)

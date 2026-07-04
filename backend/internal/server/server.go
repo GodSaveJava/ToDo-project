@@ -92,7 +92,7 @@ func New(cfg config.Config) (*Server, error) {
 	llmSvc := llm.NewService(cfg)
 	llmHandler := llm.NewHandler(llmSvc, tokenRepo)
 	dataHandler := data.NewHandler(taskStore, chatStore, tokenRepo)
-	coachingSvc := coaching.NewService(kv, taskStore)
+	coachingSvc := coaching.NewService(kv, taskStore, llmSvc)
 	coachingHandler := coaching.NewHandler(coachingSvc, tokenRepo)
 
 	r := gin.New()
