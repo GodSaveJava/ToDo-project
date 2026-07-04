@@ -58,6 +58,8 @@ Notes:
 - `LLM_MODE=proxy`: the app does not carry the LLM provider key
 - AI requests go to your backend `POST /v1/chat/completions`
 - Authentication, ASR, and proxy AI all share `AUTH_BASE_URL`
+- For Alibaba Cloud deployment, set `AUTH_BASE_URL` to your ECS public IP or domain
+  (for example: `http://<your-ecs-ip-or-domain>:8080`)
 
 ## Run the backend
 Backend root: [backend](</D:/ToDo project/backend>)
@@ -86,6 +88,23 @@ go run .\cmd\server
 Health check:
 ```powershell
 curl.exe http://127.0.0.1:8080/healthz
+```
+
+### Option C: Alibaba Cloud ECS
+
+Use the production deployment files in `backend/`:
+
+```bash
+cd backend
+cp .env.production.example .env.production
+docker compose --env-file .env.production -f docker-compose.prod.yml up -d --build
+```
+
+Then point the Flutter app to the ECS public address:
+
+```env
+AUTH_BASE_URL=http://<your-ecs-ip-or-domain>:8080
+DEMO_MODE=false
 ```
 
 ## Backend `.env` essentials

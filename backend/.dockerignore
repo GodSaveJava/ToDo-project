@@ -1,0 +1,8 @@
+.git
+.gitignore
+.env
+.env.*
+tmp
+build
+*.log
+**/*.log
