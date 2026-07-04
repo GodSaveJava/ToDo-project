@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../app/app_tab_scope.dart';
 import '../../app/theme/app_tokens.dart';
 import '../chat/chat_providers.dart';
 import 'voice_providers.dart';
@@ -176,8 +177,17 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
     try {
       await ref.read(chatActionsProvider).addUserMessageAndReply(text);
       if (!mounted) return;
+      _lastSyncedText = ref.read(voiceServiceProvider).lastFinalText.trim();
+      _editController.clear();
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(successMessage)),
+        SnackBar(
+          content: Text(successMessage),
+          action: SnackBarAction(
+            label: '去聊天',
+            onPressed: () =>
+                AppTabScope.maybeOf(context)?.selectTab(AppTabs.chat),
+          ),
+        ),
       );
     } catch (error) {
       if (kDebugMode) {

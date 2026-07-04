@@ -8,6 +8,7 @@ import '../features/rewards/widgets/reward_overlay.dart';
 import '../features/settings/pages/settings_page.dart';
 import '../features/tasks/pages/tasks_page.dart';
 import '../features/voice/voice_screen.dart';
+import 'app_tab_scope.dart';
 import 'theme/app_tokens.dart';
 import 'widgets/washi_paper_noise.dart';
 
@@ -152,55 +153,58 @@ class _MainShellState extends State<_MainShell> {
       child: Container(
         decoration:
             BoxDecoration(gradient: AppTokens.temporalBackgroundGradient()),
-        child: Scaffold(
-          backgroundColor: Colors.transparent,
-          body: Stack(
-            children: [
-              IndexedStack(index: _index, children: _pages),
-              const RewardOverlay(),
-            ],
-          ),
-          bottomNavigationBar: SafeArea(
-            top: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-              child: Container(
-                decoration: BoxDecoration(
-                  color: AppTokens.bg2,
-                  borderRadius: BorderRadius.circular(AppTokens.rCard),
-                  border: AppTokens.appBorder(0.9),
-                ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(AppTokens.rCard),
-                  child: NavigationBar(
-                    height: 72,
-                    selectedIndex: _index,
-                    onDestinationSelected: (index) =>
-                        setState(() => _index = index),
-                    labelBehavior:
-                        NavigationDestinationLabelBehavior.alwaysShow,
-                    destinations: const [
-                      NavigationDestination(
-                        icon: Icon(Icons.forum_outlined),
-                        selectedIcon: Icon(Icons.forum),
-                        label: '聊天',
-                      ),
-                      NavigationDestination(
-                        icon: Icon(Icons.graphic_eq_outlined),
-                        selectedIcon: Icon(Icons.graphic_eq),
-                        label: '语音',
-                      ),
-                      NavigationDestination(
-                        icon: Icon(Icons.check_box_outlined),
-                        selectedIcon: Icon(Icons.check_box),
-                        label: '任务',
-                      ),
-                      NavigationDestination(
-                        icon: Icon(Icons.settings_outlined),
-                        selectedIcon: Icon(Icons.settings),
-                        label: '设置',
-                      ),
-                    ],
+        child: AppTabScope(
+          selectTab: (index) => setState(() => _index = index),
+          child: Scaffold(
+            backgroundColor: Colors.transparent,
+            body: Stack(
+              children: [
+                IndexedStack(index: _index, children: _pages),
+                const RewardOverlay(),
+              ],
+            ),
+            bottomNavigationBar: SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: AppTokens.bg2,
+                    borderRadius: BorderRadius.circular(AppTokens.rCard),
+                    border: AppTokens.appBorder(0.9),
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(AppTokens.rCard),
+                    child: NavigationBar(
+                      height: 72,
+                      selectedIndex: _index,
+                      onDestinationSelected: (index) =>
+                          setState(() => _index = index),
+                      labelBehavior:
+                          NavigationDestinationLabelBehavior.alwaysShow,
+                      destinations: const [
+                        NavigationDestination(
+                          icon: Icon(Icons.forum_outlined),
+                          selectedIcon: Icon(Icons.forum),
+                          label: '聊天',
+                        ),
+                        NavigationDestination(
+                          icon: Icon(Icons.graphic_eq_outlined),
+                          selectedIcon: Icon(Icons.graphic_eq),
+                          label: '语音',
+                        ),
+                        NavigationDestination(
+                          icon: Icon(Icons.check_box_outlined),
+                          selectedIcon: Icon(Icons.check_box),
+                          label: '任务',
+                        ),
+                        NavigationDestination(
+                          icon: Icon(Icons.settings_outlined),
+                          selectedIcon: Icon(Icons.settings),
+                          label: '设置',
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),

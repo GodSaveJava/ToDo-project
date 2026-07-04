@@ -18,6 +18,7 @@ class TasksPage extends ConsumerWidget {
     final ctrl = ref.watch(taskControllerProvider);
     final pending = ctrl.tasks.where((task) => !task.isDone).toList();
     final done = ctrl.tasks.where((task) => task.isDone).toList();
+    final doneToday = ctrl.todayDoneTasks;
     final summary = ctrl.todayDoneSummary;
 
     return Scaffold(
@@ -27,7 +28,7 @@ class TasksPage extends ConsumerWidget {
           children: [
             _TopBar(onAdd: () => _showAddDialog(context, ref)),
             const SizedBox(height: 12),
-            _ProgressCard(total: ctrl.tasks.length, done: done.length),
+            _ProgressCard(total: 3, done: doneToday.length),
             const SizedBox(height: 12),
             Expanded(
               child: ListView(
@@ -67,10 +68,10 @@ class TasksPage extends ConsumerWidget {
                   ],
                   const SizedBox(height: 16),
                   if (summary.isNotEmpty) ...[
-                    _DoneSummaryCard(summary: summary, doneTasks: done),
+                    _DoneSummaryCard(summary: summary, doneTasks: doneToday),
                     const SizedBox(height: 12),
                   ],
-                  _RewardCard(done: done.length, total: ctrl.tasks.length),
+                  _RewardCard(done: doneToday.length, total: 3),
                   if (ctrl.streakMilestone > 0) ...[
                     const SizedBox(height: 12),
                     _StreakCard(milestone: ctrl.streakMilestone),
@@ -266,7 +267,7 @@ class _ProgressCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    '$done/$total 已完成',
+                    '$done/$total 今日小成',
                     style: const TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w500,
@@ -323,11 +324,25 @@ class _TaskRowState extends State<_TaskRow> with TickerProviderStateMixin {
 
   Future<void> _handleTap() async {
     HapticFeedback.mediumImpact();
+    if (widget.task.isDone) {
+      widget.ctrl.undoDone(widget.task.id);
+      return;
+    }
     _rippleController.forward(from: 0.0);
     // Elegant springy haptic-like animation on checking
     await _animController.forward();
     await _animController.reverse();
+    if (!mounted) return;
     widget.ctrl.markDone(widget.task.id);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('已完成：${widget.task.title}'),
+        action: SnackBarAction(
+          label: '撤销',
+          onPressed: () => widget.ctrl.undoDone(widget.task.id),
+        ),
+      ),
+    );
   }
 
   @override

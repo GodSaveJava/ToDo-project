@@ -22,13 +22,14 @@ class TaskItem {
     bool? isDone,
     DateTime? doneAt,
     TaskKind? kind,
+    bool clearDoneAt = false,
   }) {
     return TaskItem(
       id: id ?? this.id,
       title: title ?? this.title,
       createdAt: createdAt ?? this.createdAt,
       isDone: isDone ?? this.isDone,
-      doneAt: doneAt ?? this.doneAt,
+      doneAt: clearDoneAt ? null : doneAt ?? this.doneAt,
       kind: kind ?? this.kind,
     );
   }

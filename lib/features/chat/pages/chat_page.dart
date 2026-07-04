@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../app/app_tab_scope.dart';
 import '../../../app/theme/app_tokens.dart';
 import '../../tasks/models/task.dart';
 import '../../tasks/task_providers.dart';
@@ -62,7 +63,16 @@ class _ChatPageState extends ConsumerState<ChatPage> {
     ref.read(chatControllerProvider).clearTaskSuggestions();
     ScaffoldMessenger.of(
       context,
-    ).showSnackBar(SnackBar(content: Text('已加入 ${cleaned.length} 条任务')));
+    ).showSnackBar(
+      SnackBar(
+        content: Text('已加入 ${cleaned.length} 条任务'),
+        action: SnackBarAction(
+          label: '查看任务',
+          onPressed: () =>
+              AppTabScope.maybeOf(context)?.selectTab(AppTabs.tasks),
+        ),
+      ),
+    );
   }
 
   Future<void> _handleAction(CoachingAction action, ChatController chat) async {
