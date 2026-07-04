@@ -12,7 +12,7 @@ import (
 // Verifier sends and verifies SMS verification codes.
 //
 // The `token` is an opaque value returned by SendVerifyCode and later passed to CheckVerifyCode.
-// - Aliyun PNVS: token may be BizId (optional; CheckSmsVerifyCode does not require it).
+// - Aliyun PNVS: token is the generated verification code when available.
 // - Mock: token is the generated verification code.
 type Verifier interface {
 	SendVerifyCode(ctx context.Context, phone string) (token string, err error)

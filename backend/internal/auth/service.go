@@ -83,11 +83,15 @@ func (s *Service) SendSms(ctx context.Context, phone string, ip string) (SendSms
 	if strings.TrimSpace(token) == "" {
 		token = "sent"
 	}
-
 	if err := s.kv.Set(ctx, tokenKey, token, time.Duration(s.cfg.SmsCodeTTLSeconds)*time.Second); err != nil {
 		_ = s.kv.Del(ctx, tokenKey)
 		_ = s.kv.Del(ctx, coolKey)
 		return SendSmsResponse{}, errors.New("系统繁忙，请稍后再试")
+	}
+	if ok, err := s.kv.Exists(ctx, tokenKey); err != nil {
+		log.Printf("sms token existence check failed phoneLast4=%s err=%v", last4(p), err)
+	} else {
+		log.Printf("sms token saved phoneLast4=%s exists=%v ttlSec=%d", last4(p), ok, s.cfg.SmsCodeTTLSeconds)
 	}
 
 	return SendSmsResponse{
@@ -110,34 +114,43 @@ func (s *Service) VerifySms(ctx context.Context, phone string, code string) (Ver
 	tokenKey := fmt.Sprintf("sms:token:%s", p)
 	token, err := s.kv.Get(ctx, tokenKey)
 	if err != nil || strings.TrimSpace(token) == "" {
+		log.Printf("sms verify missing token phoneLast4=%s err=%v", last4(p), err)
 		return VerifySmsResponse{}, errors.New("验证码错误或已过期")
 	}
 	ok, err := s.smsSender.CheckVerifyCode(ctx, p, c, token)
 	if err != nil {
+		log.Printf("sms verify provider error phoneLast4=%s err=%v", last4(p), err)
 		return VerifySmsResponse{}, errors.New("系统繁忙，请稍后再试")
 	}
 	if !ok {
+		log.Printf("sms verify token mismatch phoneLast4=%s", last4(p))
 		return VerifySmsResponse{}, errors.New("验证码错误或已过期")
 	}
 	_ = s.kv.Del(ctx, tokenKey)
 
 	userID, err := s.users.UpsertByPhone(ctx, p)
 	if err != nil {
+		log.Printf("sms verify upsert failed phoneLast4=%s err=%v", last4(p), err)
 		return VerifySmsResponse{}, errors.New("登录失败，请稍后再试")
 	}
+	log.Printf("sms verify upsert ok phoneLast4=%s userID=%d", last4(p), userID)
 
 	accessTTL := time.Duration(s.cfg.AccessTokenTTLMin) * time.Minute
 	refreshTTL := time.Duration(s.cfg.RefreshTokenTTLDays) * 24 * time.Hour
 
 	accessToken, expiresAt, err := s.tokens.NewAccessToken(userID, accessTTL)
 	if err != nil {
+		log.Printf("sms verify access token failed phoneLast4=%s userID=%d err=%v", last4(p), userID, err)
 		return VerifySmsResponse{}, errors.New("登录失败，请稍后再试")
 	}
+	log.Printf("sms verify access token ok phoneLast4=%s userID=%d", last4(p), userID)
 
 	refreshToken, refreshHash := newRefreshToken(s.cfg.JWTSecret)
 	if err := s.tokens.StoreRefreshToken(ctx, userID, refreshHash, time.Now().Add(refreshTTL)); err != nil {
+		log.Printf("sms verify refresh token store failed phoneLast4=%s userID=%d err=%v", last4(p), userID, err)
 		return VerifySmsResponse{}, errors.New("登录失败，请稍后再试")
 	}
+	log.Printf("sms verify refresh token ok phoneLast4=%s userID=%d", last4(p), userID)
 
 	return VerifySmsResponse{
 		AccessToken:  accessToken,
