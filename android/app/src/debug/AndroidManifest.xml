@@ -4,4 +4,6 @@
          to allow setting breakpoints, to provide hot reload, etc.
     -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Allow http://127.0.0.1 and LAN backends during USB/local debugging. -->
+    <application android:usesCleartextTraffic="true" />
 </manifest>
