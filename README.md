@@ -7,7 +7,7 @@ Current MVP direction: keep the existing light, paper-like, soft wabi-sabi UI di
 ## Snapshot Status
 
 - Current directory: `C:\Users\NPC\Desktop\ToDo-project-codex-mvp-impl`
-- Git status: local git repository initialized on branch `codex/mvp-stabilization`; no GitHub remote is configured yet. GitHub CLI is installed, but `gh auth status` reports no logged-in GitHub host.
+- Git status: local git repository initialized on branch `codex/mvp-stabilization`; `origin` points to `https://github.com/GodSaveJava/ToDo-project.git` and tracks `origin/codex/mvp-stabilization`.
 - Source scope: Flutter app in `lib/`, Go backend in `backend/`, deployment notes in `docs/`.
 
 ## Modes

@@ -43,6 +43,6 @@
   - `go test ./...`: passed.
   - `flutter analyze`: passed with no issues.
   - `flutter test`: passed.
-- Remaining collaboration blocker:
-  - GitHub remote is not configured yet.
-  - GitHub CLI is installed, but `gh auth status` reports no logged-in GitHub host.
+- Collaboration baseline updated:
+  - GitHub remote `origin` is configured as `https://github.com/GodSaveJava/ToDo-project.git`.
+  - Branch `codex/mvp-stabilization` has been pushed and now tracks `origin/codex/mvp-stabilization`.
