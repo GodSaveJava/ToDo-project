@@ -45,3 +45,4 @@
   - `flutter test`: passed.
 - Remaining collaboration blocker:
   - GitHub remote is not configured yet.
+  - GitHub CLI is installed, but `gh auth status` reports no logged-in GitHub host.

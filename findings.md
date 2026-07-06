@@ -4,7 +4,7 @@
 
 - Workspace: `C:\Users\NPC\Desktop\ToDo-project-codex-mvp-impl`
 - Start state: not a valid git repository (`git status` reported `fatal: not a git repository` because `.git` was empty/invalid).
-- Current state: local git repository initialized on `codex/mvp-stabilization`; no GitHub remote is configured yet.
+- Current state: local git repository initialized on `codex/mvp-stabilization`; no GitHub remote is configured yet. GitHub CLI is installed, but not logged in.
 
 ## Prior Review Evidence To Recheck During Implementation
 
@@ -24,7 +24,7 @@ The referenced engineering workflow document emphasizes small product-domain tea
 
 ## Closure Findings
 
-- Implementation is present in the snapshot. Local git has been initialized, but collaboration acceptance remains partially met until a private GitHub remote is configured and pushed.
+- Implementation is present in the snapshot. Local git has been initialized, but collaboration acceptance remains partially met until GitHub CLI is authenticated or another private GitHub remote URL is provided, then configured and pushed.
 - Local verification is no longer blocked: Go, Flutter, and Dart were restored on PATH for this environment.
 - During final review, several backend Go files contained encoding-damaged string literals that would block compilation. The affected auth/LLM/coaching files were repaired with ASCII-safe strings and Unicode-escaped keyword matching to avoid reintroducing Windows encoding corruption.
 - Final backend review found no blocking source issue after implementation. A residual risk where `planLocked=true` could still accept LLM-generated reply text was fixed by keeping local refine-only reply text while plan lock is active.
