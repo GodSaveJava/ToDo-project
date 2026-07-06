@@ -1,0 +1,40 @@
+# Flutter / Dart
+.dart_tool/
+.packages
+.flutter-plugins
+.flutter-plugins-dependencies
+.pub-cache/
+build/
+
+# Android tooling
+android/.kotlin/
+
+# IDE
+.idea/
+.vscode/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Secrets (MUST NOT COMMIT)
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+# Local audit outputs (generated)
+docs/.audit/
+.trash/
+trash/
+
+# Local generated analysis / screenshots / previews
+.understand-anything/
+tmp/
+backend/tmp/
+design_preview_*.html
+
+# Local backend build and run outputs
+backend/backend_run.log
+backend/chatflow-server
+backend/chatflow-server-linux

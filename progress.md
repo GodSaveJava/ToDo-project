@@ -1,0 +1,47 @@
+# ChatFlow MVP Stabilization Progress
+
+## 2026-07-06
+
+- Loaded relevant skills: `using-superpowers`, `executing-plans`, `dispatching-parallel-agents`, `planning-with-files-zh`, and `subagent-driven-development`.
+- Read the supplied engineering workflow document and mapped it to backend/security, mobile, QA, DevOps/SRE, and technical-writing workstreams.
+- Confirmed the workspace initially had an empty/invalid `.git` directory; initialized a local git repository on `codex/mvp-stabilization`.
+- Created project tracking files: `task_plan.md`, `findings.md`, and `progress.md`.
+- Closed the backend, Flutter, and docs subagents after collecting their completed reports.
+- Backend/security stabilization completed:
+  - centralized strict Bearer parsing and applied it to protected endpoints;
+  - rejected weak/default JWT secrets in config validation;
+  - added task title/empty PATCH validation;
+  - aligned chat history latest-N ordering for memory/MySQL;
+  - kept `planLocked=true` from exposing `join_plan` or plan-joining panel hints.
+- Flutter stabilization completed:
+  - serialized chat/task local saves with generation guards;
+  - added controller save queues;
+  - preferred local completed-task summaries when local completions exist;
+  - wired voice final text into chat/reply flow;
+  - split send-only versus send-and-organize voice behavior;
+  - changed the chat composer icon to send;
+  - cleaned temporary PCM fallback files.
+- Documentation stabilization completed:
+  - marked `PRD.md` as historical;
+  - updated root and backend READMEs with current snapshot, commands, and HTTPS guidance;
+  - clarified demo mode versus real backend integration mode;
+  - documented app-mode versus backend-provider LLM/ASR variables;
+  - removed unqualified old absolute path references from active docs.
+- Source sanity scans completed:
+  - no old `strings.TrimPrefix(c.GetHeader("Authorization")...)` parser remains under `backend/internal`;
+  - no odd double-quote lines remain in backend Go files under `backend/internal`;
+  - stale public HTTP / weak secret / old absolute-path scan now only hits intentionally historical notes in `task_plan.md` and `docs/coaching_refactor_plan.md`.
+- Final cross-agent review follow-ups completed:
+  - `planLocked=true` now prevents LLM conversational text from overriding the local refine-only reply, not only the panel hint.
+  - task controller mutation methods now return `Future` and await local persistence before returning.
+  - chat coaching actions that mutate messages now await persistence instead of fire-and-forget saves.
+  - voice final-text callbacks now await the chat/AI handoff; the Voice page marks auto-submitted transcripts as already sent and disables duplicate send actions until the user edits the text.
+  - targeted Dart single-line quote scan reports no odd single-quote lines across `lib` and `test`.
+- Verification completed after restoring Go/Flutter/Dart PATH:
+  - `gofmt -w .` in `backend/`: completed.
+  - `dart format lib test`: completed.
+  - `go test ./...`: passed.
+  - `flutter analyze`: passed with no issues.
+  - `flutter test`: passed.
+- Remaining collaboration blocker:
+  - GitHub remote is not configured yet.
