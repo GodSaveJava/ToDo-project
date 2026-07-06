@@ -20,9 +20,9 @@ type Config struct {
 	RedisPassword string
 	RedisDB       int
 
-	LlmMode        string
+	LlmMode         string
 	DashscopeAPIKey string
-	LlmModel       string
+	LlmModel        string
 
 	JWTSecret             string
 	AccessTokenTTLMin     int
@@ -33,6 +33,7 @@ type Config struct {
 	SmsCodeTTLSeconds     int
 	SmsIPWindowSeconds    int
 	SmsIPMaxSend          int
+	SmsVerifyMaxAttempts  int
 	SmsMode               string
 	TencentSecretID       string
 	TencentSecretKey      string
@@ -63,7 +64,7 @@ func Load() (Config, error) {
 		RedisPassword:         os.Getenv("REDIS_PASSWORD"),
 		RedisDB:               getInt("REDIS_DB", 0),
 		LlmMode:               strings.ToLower(strings.TrimSpace(getString("LLM_MODE", "mock"))),
-		DashscopeAPIKey:        strings.TrimSpace(os.Getenv("DASHSCOPE_API_KEY")),
+		DashscopeAPIKey:       strings.TrimSpace(os.Getenv("DASHSCOPE_API_KEY")),
 		LlmModel:              strings.TrimSpace(getString("LLM_MODEL", "qwen-plus-character")),
 		JWTSecret:             strings.TrimSpace(os.Getenv("JWT_SECRET")),
 		AccessTokenTTLMin:     getInt("ACCESS_TOKEN_TTL_MINUTES", 30),
@@ -74,6 +75,7 @@ func Load() (Config, error) {
 		SmsCodeTTLSeconds:     getInt("SMS_CODE_TTL_SECONDS", 300),
 		SmsIPWindowSeconds:    getInt("SMS_IP_WINDOW_SECONDS", 600),
 		SmsIPMaxSend:          getInt("SMS_IP_MAX_SEND", 10),
+		SmsVerifyMaxAttempts:  getInt("SMS_VERIFY_MAX_ATTEMPTS", 5),
 		SmsMode:               strings.ToLower(strings.TrimSpace(getString("SMS_MODE", "mock"))),
 		TencentSecretID:       strings.TrimSpace(os.Getenv("TENCENT_SECRET_ID")),
 		TencentSecretKey:      strings.TrimSpace(os.Getenv("TENCENT_SECRET_KEY")),

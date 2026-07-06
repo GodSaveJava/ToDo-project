@@ -21,11 +21,10 @@ func (r *TokenRepo) StoreRefreshToken(ctx context.Context, userID uint64, tokenH
 	return r.refresh.StoreRefreshToken(ctx, userID, tokenHash, expiresAt)
 }
 
-func (r *TokenRepo) ValidateRefreshToken(ctx context.Context, tokenHash string) (uint64, bool, error) {
-	return r.refresh.ValidateRefreshToken(ctx, tokenHash)
+func (r *TokenRepo) ConsumeRefreshToken(ctx context.Context, tokenHash string) (uint64, bool, error) {
+	return r.refresh.ConsumeRefreshToken(ctx, tokenHash)
 }
 
 func (r *TokenRepo) RevokeRefreshToken(ctx context.Context, tokenHash string) error {
 	return r.refresh.RevokeRefreshToken(ctx, tokenHash)
 }
-

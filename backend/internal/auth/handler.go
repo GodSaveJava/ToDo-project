@@ -80,10 +80,5 @@ func (h *Handler) Logout(c *gin.Context) {
 }
 
 func clientIP(c *gin.Context) string {
-	ip := strings.TrimSpace(c.GetHeader("X-Forwarded-For"))
-	if ip != "" {
-		parts := strings.Split(ip, ",")
-		return strings.TrimSpace(parts[0])
-	}
 	return c.ClientIP()
 }

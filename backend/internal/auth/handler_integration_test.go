@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"testing"
 	"time"
 
@@ -183,7 +184,37 @@ func TestAuthHandlers_InvalidInputs(t *testing.T) {
 	}
 }
 
+func TestAuthHandlers_SendSmsIgnoresSpoofedForwardedFor(t *testing.T) {
+	t.Parallel()
+	gin.SetMode(gin.TestMode)
+
+	r, _, _ := newTestAuthRouterWithConfig(t, func(cfg *config.Config) {
+		cfg.SmsIPMaxSend = 2
+		cfg.SmsCooldownSeconds = 60
+	})
+
+	phones := []string{"13622672470", "13622672471", "13622672472"}
+	for i, phone := range phones {
+		reqBody := mustJSON(t, SendSmsRequest{Phone: phone})
+		req := httptest.NewRequest(http.MethodPost, "/v1/auth/sms/send", bytes.NewReader(reqBody))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-Forwarded-For", "203.0.113."+strconv.Itoa(i+10))
+		rr := httptest.NewRecorder()
+		r.ServeHTTP(rr, req)
+
+		if i < 2 && rr.Code != http.StatusOK {
+			t.Fatalf("send %d expected 200 got=%d body=%s", i+1, rr.Code, rr.Body.String())
+		}
+		if i == 2 && rr.Code != http.StatusBadRequest {
+			t.Fatalf("third send expected rate limit despite spoofed XFF, got=%d body=%s", rr.Code, rr.Body.String())
+		}
+	}
+}
 func newTestAuthRouter(t *testing.T) (*gin.Engine, *store.Memory, config.Config) {
+	return newTestAuthRouterWithConfig(t, nil)
+}
+
+func newTestAuthRouterWithConfig(t *testing.T, mutate func(*config.Config)) (*gin.Engine, *store.Memory, config.Config) {
 	t.Helper()
 	cfg := config.Config{
 		Port:                  8080,
@@ -212,6 +243,9 @@ func newTestAuthRouter(t *testing.T) (*gin.Engine, *store.Memory, config.Config)
 		AliyunPnvsSchemeName:  "",
 		TrustedProxiesRaw:     "none",
 	}
+	if mutate != nil {
+		mutate(&cfg)
+	}
 	kv := store.NewMemory()
 	users := NewMemoryUserStore()
 	refresh := NewMemoryRefreshTokenStore()
@@ -220,6 +254,7 @@ func newTestAuthRouter(t *testing.T) (*gin.Engine, *store.Memory, config.Config)
 	h := NewHandler(svc)
 
 	r := gin.New()
+	_ = r.SetTrustedProxies(nil)
 	v1 := r.Group("/v1")
 	{
 		a := v1.Group("/auth")
@@ -248,4 +283,3 @@ func mustUnmarshal(t *testing.T, b []byte, v any) {
 		t.Fatalf("json unmarshal err=%v body=%s", err, string(b))
 	}
 }
-

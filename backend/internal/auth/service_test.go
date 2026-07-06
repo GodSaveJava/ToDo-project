@@ -3,6 +3,8 @@ package auth
 import (
 	"context"
 	"errors"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -32,16 +34,17 @@ func (v captureVerifier) CheckVerifyCode(ctx context.Context, phone string, code
 func newTestService(t *testing.T, verifierFail bool) (*Service, *store.Memory, config.Config) {
 	t.Helper()
 	cfg := config.Config{
-		Port:                8080,
-		StorageMode:         "memory",
-		JWTSecret:           "test-secret",
-		AccessTokenTTLMin:   30,
-		RefreshTokenTTLDays: 30,
-		SmsCooldownSeconds:  2,
-		SmsCodeTTLSeconds:   60,
-		SmsIPWindowSeconds:  60,
-		SmsIPMaxSend:        3,
-		SmsMode:             "mock",
+		Port:                 8080,
+		StorageMode:          "memory",
+		JWTSecret:            "test-secret",
+		AccessTokenTTLMin:    30,
+		RefreshTokenTTLDays:  30,
+		SmsCooldownSeconds:   2,
+		SmsCodeTTLSeconds:    60,
+		SmsIPWindowSeconds:   60,
+		SmsIPMaxSend:         3,
+		SmsVerifyMaxAttempts: 3,
+		SmsMode:              "mock",
 	}
 	kv := store.NewMemory()
 	users := NewMemoryUserStore()
@@ -127,5 +130,63 @@ func TestVerifySms_UsesVerifierAndClearsToken(t *testing.T) {
 	tokenKey := "sms:token:" + p
 	if ok, _ := kv.Exists(context.Background(), tokenKey); ok {
 		t.Fatalf("expected token cleared after verify")
+	}
+}
+
+func TestVerifySms_LocksTokenAfterTooManyFailures(t *testing.T) {
+	svc, kv, cfg := newTestService(t, false)
+
+	_, err := svc.SendSms(context.Background(), "13622672470", "127.0.0.1")
+	if err != nil {
+		t.Fatalf("send sms err=%v", err)
+	}
+
+	for i := 0; i < cfg.SmsVerifyMaxAttempts; i++ {
+		if _, err := svc.VerifySms(context.Background(), "13622672470", "000000"); err == nil {
+			t.Fatalf("attempt %d expected verify error", i+1)
+		}
+	}
+
+	if _, err := svc.VerifySms(context.Background(), "13622672470", "123456"); err == nil {
+		t.Fatalf("expected correct code to fail after token is locked")
+	}
+
+	p, _ := normalizePhoneCN("13622672470")
+	tokenKey := "sms:token:" + p
+	if ok, _ := kv.Exists(context.Background(), tokenKey); ok {
+		t.Fatalf("expected token cleared after too many failures")
+	}
+}
+
+func TestRefresh_ConcurrentReuseOnlySucceedsOnce(t *testing.T) {
+	svc, _, _ := newTestService(t, false)
+
+	_, err := svc.SendSms(context.Background(), "13622672470", "127.0.0.1")
+	if err != nil {
+		t.Fatalf("send sms err=%v", err)
+	}
+	login, err := svc.VerifySms(context.Background(), "13622672470", "123456")
+	if err != nil {
+		t.Fatalf("verify err=%v", err)
+	}
+
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	var successes atomic.Int32
+	for i := 0; i < 16; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			if _, err := svc.Refresh(context.Background(), login.RefreshToken); err == nil {
+				successes.Add(1)
+			}
+		}()
+	}
+	close(start)
+	wg.Wait()
+
+	if got := successes.Load(); got != 1 {
+		t.Fatalf("expected exactly one refresh success, got %d", got)
 	}
 }

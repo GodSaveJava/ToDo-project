@@ -13,7 +13,7 @@ type UserStore interface {
 
 type RefreshTokenStore interface {
 	StoreRefreshToken(ctx context.Context, userID uint64, tokenHash string, expiresAt time.Time) error
-	ValidateRefreshToken(ctx context.Context, tokenHash string) (uint64, bool, error)
+	ConsumeRefreshToken(ctx context.Context, tokenHash string) (uint64, bool, error)
 	RevokeRefreshToken(ctx context.Context, tokenHash string) error
 }
 
@@ -69,26 +69,32 @@ func (r *MySQLRefreshTokenStore) StoreRefreshToken(ctx context.Context, userID u
 	return err
 }
 
-func (r *MySQLRefreshTokenStore) ValidateRefreshToken(ctx context.Context, tokenHash string) (uint64, bool, error) {
-	var userID uint64
-	var revoked bool
-	var expiresAt time.Time
-	err := r.db.QueryRowContext(
+func (r *MySQLRefreshTokenStore) ConsumeRefreshToken(ctx context.Context, tokenHash string) (uint64, bool, error) {
+	res, err := r.db.ExecContext(
 		ctx,
-		`SELECT user_id, revoked, expires_at FROM refresh_tokens WHERE token_hash=?`,
+		`UPDATE refresh_tokens SET revoked=1 WHERE token_hash=? AND revoked=0 AND expires_at > ?`,
 		tokenHash,
-	).Scan(&userID, &revoked, &expiresAt)
-	if err == sql.ErrNoRows {
-		return 0, false, nil
-	}
+		time.Now().UTC(),
+	)
 	if err != nil {
 		return 0, false, err
 	}
-	if revoked {
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return 0, false, err
+	}
+	if affected == 0 {
 		return 0, false, nil
 	}
-	if time.Now().After(expiresAt) {
-		return 0, false, nil
+
+	var userID uint64
+	err = r.db.QueryRowContext(
+		ctx,
+		`SELECT user_id FROM refresh_tokens WHERE token_hash=?`,
+		tokenHash,
+	).Scan(&userID)
+	if err != nil {
+		return 0, false, err
 	}
 	return userID, true, nil
 }
@@ -105,14 +111,14 @@ func (r *MySQLRefreshTokenStore) RevokeRefreshToken(ctx context.Context, tokenHa
 // ─── Memory implementations ───────────────────────────────────────────────
 
 type MemoryUserStore struct {
-	mu   sync.Mutex
-	next uint64
+	mu      sync.Mutex
+	next    uint64
 	byPhone map[string]uint64
 }
 
 func NewMemoryUserStore() *MemoryUserStore {
 	return &MemoryUserStore{
-		next:   1,
+		next:    1,
 		byPhone: make(map[string]uint64),
 	}
 }
@@ -153,7 +159,7 @@ func (s *MemoryRefreshTokenStore) StoreRefreshToken(ctx context.Context, userID 
 	return nil
 }
 
-func (s *MemoryRefreshTokenStore) ValidateRefreshToken(ctx context.Context, tokenHash string) (uint64, bool, error) {
+func (s *MemoryRefreshTokenStore) ConsumeRefreshToken(ctx context.Context, tokenHash string) (uint64, bool, error) {
 	_ = ctx
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -167,6 +173,8 @@ func (s *MemoryRefreshTokenStore) ValidateRefreshToken(ctx context.Context, toke
 	if time.Now().After(it.expiresAt) {
 		return 0, false, nil
 	}
+	it.revoked = true
+	s.m[tokenHash] = it
 	return it.userID, true, nil
 }
 
@@ -182,4 +190,3 @@ func (s *MemoryRefreshTokenStore) RevokeRefreshToken(ctx context.Context, tokenH
 	s.m[tokenHash] = it
 	return nil
 }
-

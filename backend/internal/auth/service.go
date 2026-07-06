@@ -42,7 +42,6 @@ func (s *Service) SendSms(ctx context.Context, phone string, ip string) (SendSms
 		return SendSmsResponse{}, err
 	}
 
-	// IP 限流（窗口计数）
 	ipKey := fmt.Sprintf("sms:ip:%s", ip)
 	ipCount, err := s.kv.Incr(ctx, ipKey, time.Duration(s.cfg.SmsIPWindowSeconds)*time.Second)
 	if err != nil {
@@ -52,7 +51,6 @@ func (s *Service) SendSms(ctx context.Context, phone string, ip string) (SendSms
 		return SendSmsResponse{}, errors.New("请求太频繁了，我们稍后再来～")
 	}
 
-	// 号码冷却
 	coolKey := fmt.Sprintf("sms:cooldown:%s", p)
 	exists, err := s.kv.Exists(ctx, coolKey)
 	if err != nil {
@@ -67,7 +65,7 @@ func (s *Service) SendSms(ctx context.Context, phone string, ip string) (SendSms
 	}
 
 	tokenKey := fmt.Sprintf("sms:token:%s", p)
-	// 先写冷却，避免并发重复发送；失败时会回滚。
+	attemptKey := fmt.Sprintf("sms:verify_attempts:%s", p)
 	if err := s.kv.Set(ctx, coolKey, "1", time.Duration(s.cfg.SmsCooldownSeconds)*time.Second); err != nil {
 		return SendSmsResponse{}, errors.New("系统繁忙，请稍后再试")
 	}
@@ -76,18 +74,15 @@ func (s *Service) SendSms(ctx context.Context, phone string, ip string) (SendSms
 	if err != nil {
 		_ = s.kv.Del(ctx, tokenKey)
 		_ = s.kv.Del(ctx, coolKey)
-		// 安全：不记录验证码，不记录完整手机号
 		log.Printf("sms send failed phoneLast4=%s err=%v", last4(p), err)
 		return SendSmsResponse{}, errors.New("短信发送失败，请稍后再试")
-	}
-	if strings.TrimSpace(token) == "" {
-		token = "sent"
 	}
 	if err := s.kv.Set(ctx, tokenKey, token, time.Duration(s.cfg.SmsCodeTTLSeconds)*time.Second); err != nil {
 		_ = s.kv.Del(ctx, tokenKey)
 		_ = s.kv.Del(ctx, coolKey)
 		return SendSmsResponse{}, errors.New("系统繁忙，请稍后再试")
 	}
+	_ = s.kv.Del(ctx, attemptKey)
 	if ok, err := s.kv.Exists(ctx, tokenKey); err != nil {
 		log.Printf("sms token existence check failed phoneLast4=%s err=%v", last4(p), err)
 	} else {
@@ -100,7 +95,6 @@ func (s *Service) SendSms(ctx context.Context, phone string, ip string) (SendSms
 		Message:           "验证码已发送",
 	}, nil
 }
-
 func (s *Service) VerifySms(ctx context.Context, phone string, code string) (VerifySmsResponse, error) {
 	p, err := normalizePhoneCN(phone)
 	if err != nil {
@@ -112,11 +106,18 @@ func (s *Service) VerifySms(ctx context.Context, phone string, code string) (Ver
 	}
 
 	tokenKey := fmt.Sprintf("sms:token:%s", p)
-	token, err := s.kv.Get(ctx, tokenKey)
-	if err != nil || strings.TrimSpace(token) == "" {
+	attemptKey := fmt.Sprintf("sms:verify_attempts:%s", p)
+	exists, err := s.kv.Exists(ctx, tokenKey)
+	if err != nil || !exists {
 		log.Printf("sms verify missing token phoneLast4=%s err=%v", last4(p), err)
 		return VerifySmsResponse{}, errors.New("验证码错误或已过期")
 	}
+	token, err := s.kv.Get(ctx, tokenKey)
+	if err != nil {
+		log.Printf("sms verify missing token phoneLast4=%s err=%v", last4(p), err)
+		return VerifySmsResponse{}, errors.New("验证码错误或已过期")
+	}
+
 	ok, err := s.smsSender.CheckVerifyCode(ctx, p, c, token)
 	if err != nil {
 		log.Printf("sms verify provider error phoneLast4=%s err=%v", last4(p), err)
@@ -124,9 +125,22 @@ func (s *Service) VerifySms(ctx context.Context, phone string, code string) (Ver
 	}
 	if !ok {
 		log.Printf("sms verify token mismatch phoneLast4=%s", last4(p))
+		attempts, incErr := s.kv.Incr(ctx, attemptKey, time.Duration(s.cfg.SmsCodeTTLSeconds)*time.Second)
+		if incErr != nil {
+			return VerifySmsResponse{}, errors.New("系统繁忙，请稍后再试")
+		}
+		maxAttempts := s.cfg.SmsVerifyMaxAttempts
+		if maxAttempts <= 0 {
+			maxAttempts = 5
+		}
+		if attempts >= int64(maxAttempts) {
+			_ = s.kv.Del(ctx, tokenKey)
+			_ = s.kv.Del(ctx, attemptKey)
+		}
 		return VerifySmsResponse{}, errors.New("验证码错误或已过期")
 	}
 	_ = s.kv.Del(ctx, tokenKey)
+	_ = s.kv.Del(ctx, attemptKey)
 
 	userID, err := s.users.UpsertByPhone(ctx, p)
 	if err != nil {
@@ -167,17 +181,12 @@ func (s *Service) Refresh(ctx context.Context, refreshToken string) (RefreshResp
 	}
 
 	hash := hashRefreshToken(s.cfg.JWTSecret, rt)
-	userID, ok, err := s.tokens.ValidateRefreshToken(ctx, hash)
+	userID, ok, err := s.tokens.ConsumeRefreshToken(ctx, hash)
 	if err != nil {
 		return RefreshResponse{}, errors.New("刷新失败，请稍后再试")
 	}
 	if !ok {
 		return RefreshResponse{}, errors.New("登录状态已失效，请重新登录")
-	}
-
-	// 旋转 refresh token：撤销旧 token，发新 token
-	if err := s.tokens.RevokeRefreshToken(ctx, hash); err != nil {
-		return RefreshResponse{}, errors.New("刷新失败，请稍后再试")
 	}
 
 	accessTTL := time.Duration(s.cfg.AccessTokenTTLMin) * time.Minute
